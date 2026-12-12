@@ -1356,9 +1356,10 @@
       "id": "T55",
       "title": "V2 交付门禁、文档和验收",
       "milestone": "M5",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
-        "T01"
+        "T53",
+        "T54"
       ],
       "requirements": [
         "R39"
@@ -1367,29 +1368,25 @@
         "A47"
       ],
       "verify": [
-        "重装、构建、类型、lint、测试与隔离试用，复核协议与 README，提交交接。",
-        "npm run check"
+        "npm ci、npm run desktop:install、npm run check",
+        "npm run test:studio、npm run smoke、node scripts/launch-smoke.mjs",
+        "隔离 npm prefix 与技能目录，从仓库外执行全局 tma 并验证连接、场景和退出。"
       ],
       "evidence": [
         "docs/rebuild/evidence/T55.md"
       ],
-      "notes": "重装、构建、类型、lint、测试与隔离试用，复核协议与 README，提交交接。"
+      "notes": "从锁文件干净安装，Node 24、Chromium、Electron、源码链接和双语指引在 Linux 复核。Windows 原生与硬件验收未代签，独立安装包仍为 T08。"
     }
   ],
   "nextUp": [
     {
-      "taskId": "T55",
-      "reason": "2026-12-12 用户授权 V2 完整升级，前次切片范围限制已结束。",
-      "action": "重装、构建、类型、lint、测试与隔离试用，复核协议与 README，提交交接。"
-    },
-    {
       "taskId": "T51",
-      "reason": "用户 2026-11-04（Asia/Shanghai）批准首轮切片，稳定性优先：RECOVERING 中撞控件不得整 App 退出，且不能静默无反馈。本轮优先 T51、T52，其后原排序保留但让路。",
-      "action": "实现与 Node 夹具已落地：恢复期吞掉主控件、常显「正在恢复」、失败有状态文案。不要改指引样式、主题、T08、T28、T47，不要臆断 T14。下一步只在 LAPTOP-D1EFVD8K 做真机 4 拍；夹具通过不得标 done。"
+      "reason": "用户 2026-11-04 指定恢复期间连续操作不得退出。V2 已完成 Linux 桌面回归，仍缺指定 Windows 设备证据。",
+      "action": "按 T51 证据在 LAPTOP-D1EFVD8K 复核恢复中的四拍与多次点击，核对主控件、提示和应用存活。区分历史 T14 退出问题。"
     },
     {
       "taskId": "T52",
-      "reason": "同一批准切片的反馈半边：恢复中与录音被掐必须出现锁死文案。本轮优先 T51、T52。",
+      "reason": "同一切片要求恢复中与录音被打断均有明确反馈，仍需真实按键与录音验证。",
       "action": "文案与不开麦已由 Node 夹具锁死。下一步在 LAPTOP-D1EFVD8K 看恢复中 Ctrl+Alt+W 的「正在恢复，稍等」、录音被打断的「这句没发出去」，以及恢复结束后提示消失且热键能说一句。无脱敏截图不得标 done。"
     },
     {
@@ -1420,12 +1417,12 @@
     {
       "taskId": "T40",
       "reason": "取消传播实现与单元检查已完成，实际本地进程和自定义API取消尚未验收。",
-      "action": "本轮禁止实机，不再重复单元替代验收；获准后验证取消立即重试、进程关闭后清文件及kill失败/锁文件的恢复，确认custom客户端取消边界。"
+      "action": "在具备真实识音程序的隔离桌面复核取消立即重试、进程关闭后清文件、kill 失败及锁文件恢复，并确认 custom 客户端的取消边界。"
     },
     {
       "taskId": "T38",
-      "reason": "本轮禁止实机测试；纯Node已复现旧语音回调终止新录音及旧错误污染新状态，优先收敛可确定验证的连续输入问题。",
-      "action": "实现与纯Node回归已完成；本轮不要启动实机。后续获准实机时验证系统识别启动/转写中取消并立即重试、错误恢复和焦点，不重复已通过的单元测试代替设备证据。"
+      "reason": "早期 Node 复现旧语音回调终止新录音及旧错误污染状态。连续输入的设备行为仍需 Windows 观察。",
+      "action": "在 Windows 验证系统识别启动或转写中取消并立即重试、错误恢复和焦点。保留实际设备证据。"
     },
     {
       "taskId": "T14",

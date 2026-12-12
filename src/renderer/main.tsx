@@ -1,6 +1,7 @@
 import './styles.css';
 import { StrictMode, lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
+import { EditorBoundary, EditorFailure } from './EditorBoundary.tsx';
 import { Panel } from './Panel.tsx';
 import { Overlay } from './Overlay.tsx';
 import { SettingsWindow } from './SettingsWindow.tsx';
@@ -19,9 +20,11 @@ document.body.className =
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {mode === 'studio' ? (
-      <Suspense fallback={<p className="loading">正在打开指引工作台…</p>}>
-        <Studio />
-      </Suspense>
+      <EditorBoundary fallback={<EditorFailure name="指引工作台" />}>
+        <Suspense fallback={<p className="loading">正在打开指引工作台…</p>}>
+          <Studio />
+        </Suspense>
+      </EditorBoundary>
     ) : mode === 'overlay' ? (
       <Overlay />
     ) : mode === 'settings' ? (

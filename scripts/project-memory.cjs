@@ -53,6 +53,8 @@ function sourceDigest(root) {
     'README.md',
     'README.zh-CN.md',
     'INSTALL.md',
+    'THIRD-PARTY-NOTICES.md',
+    '.prettierrc.json',
     'package.json',
     'package-lock.json',
     'index.html',
@@ -67,6 +69,10 @@ function sourceDigest(root) {
     '.github',
   ])
     visit(file);
+  checkLinks(
+    root,
+    files.filter((file) => file.endsWith('.md') && !entryPoints.includes(file)),
+  );
   const hash = createHash('sha256');
   for (const file of files.sort()) {
     const bytes = fs.readFileSync(path.join(root, file));
@@ -154,7 +160,9 @@ function syncContext(root, { check = false } = {}) {
     if (actual !== expected)
       throw new Error('CONTEXT.md 已过期或缺失；核对源文件后运行 npm run context 并审阅差异。');
   } else fs.writeFileSync(absolute, expected);
-  return check ? 'Project memory OK: context and entry links are current.' : `Updated ${output}`;
+  return check
+    ? 'Project memory OK: context and documentation links are current.'
+    : `Updated ${output}`;
 }
 
 if (require.main === module) {

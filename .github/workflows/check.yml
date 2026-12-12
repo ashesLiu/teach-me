@@ -1,8 +1,15 @@
 name: Engineering checks
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   check:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -11,6 +18,25 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
-      - run: npm run smoke
-      - run: node scripts/connection-cancel.mjs
-      - run: node scripts/connection-cancel.mjs --display-race
+      - run: npm run desktop:install
+      - name: Install Linux display and browser dependencies
+        if: runner.os == 'Linux'
+        run: |
+          npx playwright-core install --with-deps chromium
+          sudo apt-get install -y openbox fonts-noto-cjk
+      - name: Verify local annotation and export
+        if: runner.os == 'Linux'
+        run: npm run test:studio
+      - name: Exercise desktop UI and CLI in a virtual display
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" sh -c 'openbox >/dev/null 2>&1 & node scripts/smoke-suite.mjs'
+      - name: Exercise the Windows host and interrupted connections
+        if: runner.os == 'Windows'
+        run: |
+          node scripts/test-desktop.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/smoke.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/connection-cancel.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/connection-cancel.mjs --display-race

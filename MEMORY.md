@@ -13,6 +13,7 @@
 
 | 记住什么 | 为什么／权威来源 |
 | --- | --- |
+| V2 桌面教学与本地工作台各自独立，复用 SVG 标注和场景协议 | [ADR-033](docs/rebuild/DECISIONS.md)、[V2 验收](docs/rebuild/evidence/T55.md)。`npm run dev` 进入浏览器工作台，`npm run app` 构建并启动桌面。Windows 硬件验证单列 |
 | 伴随教学，只指不代操作，复用用户已有 Agent | [PRODUCT R01](docs/rebuild/PRODUCT.md)、[Agent 协议](docs/AGENT-PROTOCOL.md) |
 | 视觉证据不足时Agent主动capture；自主选择hook/事件或wait，不按具体Agent写运行规则 | 用户2026-10-19试用反馈及后续纠正；[ADR-023/024](docs/rebuild/DECISIONS.md)、[skill](skills/teach-me/SKILL.md)；可按需接通会话级通路，验证当前对话能被唤醒后使用，否则wait兜底；安装不等于启用hook |
 | 产品与协议Agent无关；通用安装前置，具体宿主只作为可选预设 | 用户2026-10-19纠正README；[ADR-021](docs/rebuild/DECISIONS.md)、[skill安装步骤](README.md#2-install-the-skill)；文件安装与宿主发现分别验收 |

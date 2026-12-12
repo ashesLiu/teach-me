@@ -127,3 +127,12 @@ test('context cannot be regenerated to hide an invalid priority task', (t) => {
   );
   assert.throws(() => syncContext(f.root), /nextUp unknown/);
 });
+
+test('context checks relative links when a progress file moves to history', (t) => {
+  const f = fixture(t);
+  const file = 'docs/rebuild/history/earlier.md';
+  f.write(file, '[Notes](DECISIONS.md)');
+  assert.throws(() => generateContext(f.root), /missing memory link/);
+  f.write(file, '[Notes](../DECISIONS.md)');
+  assert.doesNotThrow(() => generateContext(f.root));
+});

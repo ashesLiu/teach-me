@@ -1,0 +1,5 @@
+{
+  "say": "按 Ctrl + S 保存当前文件。完成后在面板告诉我结果。",
+  "pattern": "keys",
+  "keys": ["Ctrl", "S"]
+}

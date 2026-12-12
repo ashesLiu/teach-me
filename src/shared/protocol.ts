@@ -259,8 +259,8 @@ declare global {
 }
 
 export const hasGuides = (s: Snapshot) => s.guides.length > 0;
-export const hasBoard = (s: Snapshot) =>
-  s.userBoard.count > 0 || s.guides.some((g) => g.type === 'stroke');
+export const hasBoard = (s: Pick<Snapshot, 'userBoard' | 'guidesHidden' | 'guides'>) =>
+  s.userBoard.count > 0 || (!s.guidesHidden && s.guides.some((g) => g.type === 'stroke'));
 export function canContinue(s: Snapshot, draft: string) {
   return (
     !!s.session &&

@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { BrowserWindow } = require('electron');
+const { BrowserWindow, nativeImage } = require('electron');
 module.exports = async ({ panel, call, start, home, copied }) => {
   const checks = [];
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -203,6 +203,32 @@ module.exports = async ({ panel, call, start, home, copied }) => {
     });
     checks.push(
       'frameless settings previews and cancels appearance locally, retains failed theme saves, persists and synchronizes light/dark/system across windows and the same board without losing its elements or message draft',
+    );
+    assert.equal((await state()).userBoard.count, 1);
+    await act({ type: 'prepare' });
+    await until(() =>
+      js(
+        'document.querySelector(".attach input")?.checked&&!document.querySelector(".send").disabled',
+      ),
+    );
+    await js('document.querySelector(".send").click()');
+    await until(async () => (await state()).messages.at(-1)?.text === '设置前保留的草稿');
+    const withBoard = (await call('wait', { timeoutMs: 1000 })).messages.at(-1);
+    assert.equal(withBoard.text, '设置前保留的草稿');
+    assert.equal(withBoard.shots.length, 1);
+    const bitmap = nativeImage.createFromPath(withBoard.shots[0].path).toBitmap();
+    assert.equal(bitmap[3], 0);
+    assert.ok(
+      bitmap.some((v, i) => i % 4 === 3 && v > 0),
+      'attached board must include the drawing',
+    );
+    await call('ack', { id: withBoard.id });
+    await call('show', { say: '保留指引', pattern: 'keys', keys: ['Ctrl', 'S'] });
+    await act({ type: 'clear', layer: 'user' });
+    await until(async () => (await state()).userBoard.count === 0);
+    assert.equal((await state()).guides[0].type, 'keys');
+    checks.push(
+      'attached board PNG has transparent background and real ink; clearing the drawing keeps the Agent layer',
     );
     await fs.writeFile(path.join(home, 'result.json'), JSON.stringify({ passed: true, checks }));
     console.log(JSON.stringify({ passed: true, checks }));

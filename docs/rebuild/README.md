@@ -1,10 +1,10 @@
 # 重建计划
 
-更新：2026-10-18。空分支基线：`f5e1e56`（设计参考快照 `54623c6`）。本目录是随 Git 演进的工程规划，外部聊天和 agent 私有记忆不是进度来源。
+更新于 2026-12-12。空分支基线：`f5e1e56`（设计参考快照 `54623c6`）。本目录是随 Git 演进的工程规划，外部聊天和 agent 私有记忆不是进度来源。
 
 同类工具研究见[RELATED-PROJECTS.md](RELATED-PROJECTS.md)（2026-10-21主仓调研）。文中建议为候选，未改变产品决议与tasks.json排序；实际采用前按具体问题核对版本与证据。
 
-当前主线为 `master`，从重建分支提升；原 master 位于 `codex/master-backup-20261017`（本地与 origin 均已保存）。详情见 `evidence/T13.md`；功能验收仍以 tasks.json 为准。
+V2 在 `refactor/v2` 从 `27314d6` 开发。历史主线切换见 [T13](evidence/T13.md)，产品变更依据见 ADR-033，本轮交付见 [T55](evidence/T55.md)。功能验收按 tasks.json 中的证据分层核对。
 
 ## 工作流
 

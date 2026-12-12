@@ -4,7 +4,7 @@ Use this guide when the user asks you to install Teach me, Agent from this check
 
 ## Identify the environment and destination
 
-Work from the repository root containing the `teach-me-agent` package. The desktop App requires Windows and Node.js 24 or later. Check the actual environment and report missing prerequisites if installation cannot proceed.
+Work from the repository root containing the `teach-me-agent` package. Use Node.js 24 or later with npm. Windows is the full desktop target. Graphical Linux supports messaging, keyboard guides and the local board. On systems without a graphical display you can still build and install the CLI. State which checks ran and which require a desktop. Check the actual environment and report any missing prerequisites.
 
 Resolve the current Agent host's real skills parent directory from its instructions, configuration, or a path the user supplied. Prefer an explicit directory over a guessed host. If the destination cannot be established, ask for the missing location. The installer appends `teach-me` to this parent directory.
 
@@ -17,10 +17,11 @@ From the checkout, install dependencies using the lockfile when needed, build, a
 ```powershell
 npm ci
 npm run build
+npm run desktop:install
 npm link --offline
 ```
 
-Verify that `tma --version` works. If the global command is not found, inspect `npm prefix -g` and command resolution; the source CLI remains available as `node bin/teach-me.mjs`. Report a remaining PATH issue instead of claiming the global command is ready. The CLI links to this checkout, so the repository must remain in place.
+Verify that `tma --version` and `tma doctor` work from outside the checkout. Expect version 2.0.0 for this release and `built: true`. A stopped App is fine. The explicit runtime installation prefetches Electron for later use. If the global command is not found, inspect `npm prefix -g` and command resolution; the source CLI remains available as `node bin/teach-me.mjs`. Report a remaining PATH issue instead of claiming the global command is ready. The CLI links to this checkout, so the repository must remain in place.
 
 ## Install the skill
 
@@ -30,7 +31,7 @@ Replace the placeholder with the skills parent directory you resolved:
 tma skill install --skills-dir "<resolved-skills-parent-directory>"
 ```
 
-This installs `teach-me/SKILL.md` and returns the destination. The installer preserves foreign skills and local modifications; if it refuses an existing destination, report the conflict rather than replacing those files manually.
+This installs `teach-me/SKILL.md` and returns the destination. The installer preserves foreign skills and local modifications. If it refuses an existing destination, report the conflict and leave those files intact.
 
 Check the result internally before reporting success:
 

@@ -117,3 +117,20 @@ test('zoom coordinates map back through crop offsets to the selected display', (
   if (guide.type === 'arrow') assert.deepEqual(guide.to, [450, 195]);
   else assert.fail('expected arrow');
 });
+
+test('a hidden Agent stroke alone cannot send a blank board attachment', () => {
+  const guides = [
+    {
+      type: 'stroke' as const,
+      points: [
+        [0, 0],
+        [1, 1],
+      ] as [number, number][],
+    },
+  ];
+  const hidden = { ...state, guides, guidesHidden: true };
+  assert.equal(hasBoard(hidden), false);
+  assert.equal(hasGuides(hidden), true);
+  assert.equal(hasBoard({ ...hidden, guidesHidden: false }), true);
+  assert.equal(hasBoard({ ...hidden, userBoard: { epoch: 1, count: 2 } }), true);
+});

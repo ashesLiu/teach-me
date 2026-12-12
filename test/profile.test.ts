@@ -11,6 +11,7 @@ test('CLI and app use the same profile for custom, Windows, XDG and macOS direct
   const root = path.resolve('profile');
   const folder = 'teach-me-agent-v2';
   assert.equal(profileDirectory({ TEACH_ME_AGENT_HOME: root }), root);
+  assert.equal(profileDirectory({ TEACH_ME_AGENT_HOME: 'profile' }), root);
   assert.equal(profileDirectory({ APPDATA: root }, 'win32'), path.join(root, folder));
   assert.equal(profileDirectory({ XDG_CONFIG_HOME: root }, 'linux'), path.join(root, folder));
   assert.equal(

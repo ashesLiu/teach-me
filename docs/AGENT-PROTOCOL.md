@@ -1,13 +1,15 @@
-# Agent 使用协议（重建版本）
+# Agent 使用协议（V2）
 
-全局 CLI：`tma`（兼容 `teach-me-agent`）；未注册时用 `node bin/teach-me.mjs`。产品与协议Agent无关，需要宿主能执行本地命令、查看图片并可靠接收App消息。源码安装：`npm ci`、`npm run build`、`npm link --offline`，再按[skill安装步骤](../README.md#2-install-the-skill)显式选择宿主技能父目录。App由start按需启动，源技能见[SKILL.md](../skills/teach-me/SKILL.md)。
+全局 CLI：`tma`（兼容 `teach-me-agent`）；未注册时用 `node bin/teach-me.mjs`。产品与协议Agent无关，需要宿主能执行本地命令、查看图片并可靠接收App消息。源码安装：`npm ci`、`npm run build`、`npm run desktop:install`、`npm link --offline`，再按[skill安装步骤](../README.md#2-install-the-skill)显式选择宿主技能父目录。App由start按需启动，源技能见[SKILL.md](../skills/teach-me/SKILL.md)。
 
 每个 Agent 使用稳定、不同的 `--client 名称`，或设置 `TEACH_ME_CLIENT`。有 CODEX_THREAD_ID 时默认使用它；无法识别宿主时默认 default。同名 client 会复用连接凭据，不能代表两个独立 Agent。以下命令均以 `tma` 为前缀。
+
+先用 `doctor` 确认构建、版本与平台。`desktopCapture=false` 时使用文字与无需坐标的快捷键指引，禁止假定当前屏幕状态。`connected` 根据宿主当前连接判断，面板「已接收」只代表 CLI 已确认该条消息，不保证模型已经读完。
 
 ## 教学循环
 
 1. `start --topic '学习目标' [--display ID]` 启动宿主并连接。由 CLI 拉起的第一次 start 免审批；已运行宿主上的新连接需要用户批准。多屏且没指定 ID 时请用户选屏。
-2. 需要界面信息时先观察：打开新消息全部`shots.path`；没有足够新的相关画面则主动`capture`，打开返回的`shot.path`再判断。首次视觉指引、操作后状态未知、指错/新弹窗或错误都要重新取证；用户已附足够新的图时复用，小图标用zoom，概念问题不无谓抓屏。
+2. 在支持桌面截图的平台，需要界面信息时先观察：打开新消息全部`shots.path`；没有足够新的相关画面则主动`capture`，打开返回的`shot.path`再判断。首次视觉指引、操作后状态未知、指错/新弹窗或错误都要重新取证；用户已附足够新的图时复用，小图标用zoom，概念问题不无谓抓屏。
 3. 预计取证或分析耗时明显时，先`say '我看一下屏幕…'`一句极短反馈再继续，快速问答不加。`say '先打开文件菜单。'`只发短句，或`show scene.json`显示指引并说一句；scene绑定实际查看的shot。用户亲自操作，不代点击、滚动或输入。拒绝取图后不循环申请或盲猜当前坐标。
 4. Agent按当前环境自主选择收消息方式：合适时复用或用受支持的会话级设施接通hook/事件通道，确认App消息能送回当前对话并在空闲时触发处理后使用。没有可用或可验证通路时用wait；只发现hook能力不算接入。按所选通路取消息/附件并可靠接收后确认，不能同时开第二消费者。使用wait兜底时，每步末尾的say/show可加`--wait`把交付与回到等待合并为一个命令，不得与单独wait并发。
 5. 兜底时`wait --timeout 480`，外层工具允许至少490秒或通过后台会话续等；只能有一个wait。超时安静再等，ended/用户停止时结束；收到消息回到观察与教学，不因超时定时抓图。
@@ -27,7 +29,7 @@ wait 先把结果写到 stdout 并等待写入回调，再确认消息；未确�
 | doctor | 检查构建、平台和连接，不启动应用 |
 | wait [--timeout 秒] | 兼容兜底接收，默认480秒；输出后CLI自动ack |
 | say 文本 [--append] [--wait] | 面板显示 Agent 的短句；--append 追加到本会话最后一条Agent消息（无上一条/上一条非Agent或已结束报错；单次≤8000、累计≤16000）；--wait 交付后立即长轮询接收（同wait，可配 --timeout），输出 {delivered, messages, ended, timeout}，打印后自动ack |
-| show JSON或文件 [--wait] | 必须含非空 say；一次替换整个 Agent 场景；--wait 同say |
+| show JSON、文件或 - [--wait] | 必须含非空 say；一次替换整个 Agent 场景；--wait 同say |
 | capture | Agent主动请求当前画面，遵守审批；返回shot.path须打开，内部最多三次尝试 |
 | zoom --shot s1 --rect x,y,w,h | 从同一帧的原始像素裁切，不重新截图 |
 | clear | 仅清 Agent 指引；--all 也清用户笔迹，需要用户授权 |
@@ -62,10 +64,12 @@ CLI当前只交付wait接收路径：超时后重新wait，CLI输出后自动ack
 
 CLI 的 wait 默认等待 480 秒，使用 node:http 的明确请求期限。若命令失败，保留具体错误，先用 status 判断应用/会话是否仍在：同一会话仍活跃时可重试；应用已退出或会话变更须报告，不能声称仍在监听。本地 runtime.log 只记录进程/等待生命周期，不含消息内容。
 
-此协议是重建版本，不完整兼容旧 CLI 参数。尚未实现 say --copy、capture --title/轻量窗口上下文、内置首次引导。热键默认为 Ctrl+Alt+W（唤醒输入/按住说话）、Ctrl+Alt+H（指引显隐）、Ctrl+Alt+B（开关用户画板）和 Ctrl+Alt+N（发送继续教学，同"下一步呢？"按钮），可在设置窗口修改；保存时应用，被占用或冲突保留原设置。不要把未支持的旧命令写进 Agent 工作流。当前全局命令依赖源码 checkout，独立安装包尚属T08。
+V2 仅支持本协议列出的命令。热键默认为 Ctrl+Alt+W（唤醒输入/按住说话）、Ctrl+Alt+H（指引显隐）、Ctrl+Alt+B（开关用户画板）和 Ctrl+Alt+N（发送继续教学，同"下一步呢？"按钮），可在设置窗口修改；保存时应用，被占用或冲突保留原设置。不要把未支持的旧命令写进 Agent 工作流。当前全局命令依赖源码 checkout，独立安装包尚属T08。
 
 截图保留在用户数据目录的 sessions 下，默认启动时清理七天前的会话；本地 ASR 的临时录音在成功或失败后删除。不要把这些文件加入 Git。
 
 ## V2 调用约定
 
 参数按命令严格校验。拼写错误、多余参数、重复选项、未搭配 --wait 的 --timeout 会在投递前失败。超时为 1–480 的整数秒。使用 `tma say -- "--help"` 发送以连字符开头的文字。show 支持 `tma show -` 读取标准输入。只有 keys 的场景可省略 shot 并无需取图；定位指引仍需打开并绑定正确的画面。每次 wait 最多接收 64 条，继续 wait 取余下消息。用户未提交或放弃的输入截图不会列入 status，也不能用于画指引。Linux 文字模式不支持桌面截图或 Windows 系统识别。
+
+Windows 的用户输入默认在聚焦前取图，可按条排除。Agent 主动 capture 默认逐次审批，本次教学允许时倒计时三秒可打断，打断后恢复逐次询问界面。始终允许时直接采集。切屏或结束后，旧画面不可用于指引或 zoom。工作台导出的 JSON 不含原图，必须核对实际教学画面及 shot 对应关系。

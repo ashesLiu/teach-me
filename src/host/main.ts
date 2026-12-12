@@ -11,7 +11,7 @@ import { Timeline, project, type Role } from './projection.ts';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { defaults, canContinue } from '../shared/protocol.ts';
+import { defaults, canContinue, hasBoard } from '../shared/protocol.ts';
 import { hotkeyActions, hotkeyLabels } from '../shared/hotkeys.ts';
 import type { HotkeyAction } from '../shared/hotkeys.ts';
 import { resolveScheme, themes } from '../shared/appearance.ts';
@@ -506,7 +506,7 @@ const input: InputController = new InputController({
       if (attach && userBoard.epoch !== epoch) throw new Error('画板已变更，请重新发送');
     };
     const includeBoard =
-      attach && (userBoard.count || guidance.items.some((g) => g.type === 'stroke'));
+      attach && hasBoard({ userBoard, guides: guidance.items, guidesHidden: guidance.hidden });
     const board = includeBoard ? await frames.board(overlay, epoch, check) : null;
     check();
     if (shots[0]) frames.index.commit(shots[0]);
@@ -1039,7 +1039,6 @@ app
     runtimeEvent('startup');
     await pruneSessions(home, 7);
     settings = await readSettings(home);
-    if (settings.captureTier === 'lesson') settings = { ...settings, captureTier: 'ask' };
     try {
       panelPosition = panelPositionSchema.parse(
         JSON.parse(await fs.readFile(path.join(home, 'panel-position.json'), 'utf8')),

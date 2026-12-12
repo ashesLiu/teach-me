@@ -52,11 +52,21 @@ async function startFixture() {
   };
 }
 
-function runCli(args: string[], home: string) {
-  return new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
+function runCli(args: string[], home: string, stdin = '') {
+  return new Promise<{ code: number; stdout: string; stderr: string }>((resolve, reject) => {
     const child = spawn(process.execPath, [cli, ...args], {
       env: { ...process.env, TEACH_ME_AGENT_HOME: home },
     });
+    child.once('error', reject);
+    child.stdin.once('error', (error: NodeJS.ErrnoException) => {
+      // An oversized producer can still be writing when the bounded reader closes.
+      if (
+        Buffer.byteLength(stdin) <= 512 * 1024 ||
+        !['EPIPE', 'ECONNRESET'].includes(error.code || '')
+      )
+        reject(error);
+    });
+    child.stdin.end(stdin);
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (d) => (stdout += d));
@@ -154,6 +164,26 @@ test('invalid combined timeout fails before any delivery', async () => {
       assert.equal(run.code, 1);
       assert.match(run.stderr, /timeout/);
       assert.deepEqual(fixture.calls, []);
+    });
+  } finally {
+    await fixture.close();
+  }
+});
+
+test('show accepts BOM-prefixed UTF-8 stdin and rejects invalid or oversized scenes before delivery', async () => {
+  const fixture = await startFixture();
+  try {
+    await withHome(fixture.port, async (home) => {
+      const scene = { say: '保存', pattern: 'keys', keys: ['Ctrl', 'S'] };
+      const ok = await runCli(['show', '-'], home, '\uFEFF' + JSON.stringify(scene) + '\r\n');
+      assert.equal(ok.code, 0);
+      assert.deepEqual(JSON.parse(ok.stdout), { drawn: 1 });
+      for (const invalid of ['{', '', JSON.stringify({ say: '太长'.repeat(100000) })]) {
+        const result = await runCli(['show', '-'], home, invalid);
+        assert.equal(result.code, 1);
+        assert.match(result.stderr, /JSON|512KB/);
+      }
+      assert.deepEqual(fixture.calls, [{ route: '/show', body: scene }]);
     });
   } finally {
     await fixture.close();

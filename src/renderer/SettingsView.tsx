@@ -194,7 +194,9 @@ export function SettingsView({
                     <option value="always">始终允许</option>
                   </select>
                 </label>
-                <p className="muted">截图会包含整个教学屏幕。自动允许时有倒计时，随时可以打断。</p>
+                <p className="muted">
+                  截图包含整个教学屏幕。「本次教学」有三秒倒计时，可以打断。「始终允许」直接同意。
+                </p>
               </>
             ) : (
               <p className="muted">

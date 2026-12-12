@@ -1,144 +1,124 @@
-# Teach me, Agent
+# Teach me, Agent · V2
 
-English | [简体中文](README.zh-CN.md)
+English | [简体中文](README.zh-CN.md) · [Agent setup](INSTALL.md) · [Protocol](docs/AGENT-PROTOCOL.md) · [Architecture](docs/rebuild/ARCHITECTURE.md)
 
-Stay in your current software and learn by doing. Your Agent guides you one step at a time with short explanations and on-screen annotations.
+Learn a tool while you use it. Your existing Agent explains one step, points to a control or shows a shortcut, and waits for your reply. You keep control of the mouse and keyboard.
 
-Teach me, Agent is agent-agnostic: it connects your existing Agent to a desktop teaching panel through a local CLI. Your Agent needs local command execution, image reading, and reliable delivery of App replies. The Agent chooses whether to use a supported hook or event channel in its environment, connecting and verifying delivery to the current conversation when practical. Otherwise it uses `tma wait`, the transport included with this checkout.
-
-[Let your Agent install it](#let-your-agent-install-it) · [Manual installation](#install-for-your-agent)
+**Desktop** pairs a floating conversation with a transparent guide layer and your own drawing board. **Studio** lets you build and export guides locally, even without an Agent. The interface is in Chinese. CLI help is in English.
 
 ## Let your Agent install it
 
-With this repository open in your Agent, copy this request:
+Open this checkout in your Agent and send one request.
 
-```text
-Read INSTALL.md in this repository, install Teach me, Agent and its skill for your current Agent environment, and verify the installation.
+> Read INSTALL.md in this repository, install Teach me, Agent and its skill for your current Agent environment, and verify the installation.
+
+The [installation guide](INSTALL.md) covers the desktop App, global command, and the skills directory recognized by your host. Source installation requires Node.js 24 or later and npm. Windows is the full desktop target. Linux with a graphical display supports text, shortcut guides, and the board. Screen capture, Windows speech recognition, and restoring another app’s focus require Windows.
+
+## Try Studio in a browser
+
+From the repository root, run the following and open the local URL printed by Vite.
+
+```sh
+npm ci
+npm run dev
 ```
 
-The [Agent installation guide](INSTALL.md) covers setup, choosing the right skill directory, installation, and verification. Your Agent handles those steps. The manual alternative follows below.
+Press **A** and drag an arrow onto the lake illustration. Press **V** to move it, edit its label in the sidebar, then choose **预览** and **导出图片**. Try a spotlight with **S**, numbered steps with **N**, and undo with **Ctrl+Z**. Drop, paste, or open a PNG, JPEG, or WebP to use your own image. Images stay in this browser tab. Export before reloading or replacing the image.
+
+PNG includes the background and marks. **下载 JSON** exports the instruction and its layers in source pixels, without the image. For live positioning, use the exact frame from the current lesson and enter its shot ID before exporting. The sample illustration has no link to your desktop.
 
 ## Install for your Agent
 
 ### 1. Install the App and CLI
 
-Requires Windows and Node.js 24. From this repository:
+Run from the checkout. Skip `npm ci` if you just installed the locked dependencies.
 
-```powershell
+```sh
 npm ci
 npm run build
+npm run desktop:install
 npm link --offline
 tma --version
+tma doctor
 ```
 
-This registers `tma` and the compatible `teach-me-agent` alias. The CLI links to this checkout; register it again after moving the repository. A standalone installer has not been delivered yet (T08).
+`desktop:install` downloads the Electron runtime if needed. `npm link` registers `tma` and `teach-me-agent` against this checkout. Keep it in place. The source command is `node bin/teach-me.mjs`. `doctor` checks the build, platform, running App version, and connection without opening a window. A stopped App is normal before your first lesson.
 
 ### 2. Install the skill
 
-For manual installation, choose the **skills parent directory recognized by your Agent** and replace the placeholder below. Only this command installs the skill:
+Replace the path with the skills **parent directory** recognized by your Agent.
 
-```powershell
+```sh
 tma skill install --skills-dir "<your-agent-skills-directory>"
 ```
 
-On success, this command already returns the destination and installation status.
-
-<details>
-<summary>Optional: inspect the destination and installation status</summary>
-
-These commands only inspect the installation; they do not install anything:
-
-```powershell
-tma skill path --skills-dir "<your-agent-skills-directory>"
-tma skill status --skills-dir "<your-agent-skills-directory>"
-```
-
-Installation creates:
-
-```text
-<your-agent-skills-directory>/
-  teach-me/
-    SKILL.md
-```
-
-The status command should report `"status": "installed"`. This confirms the files were installed; skill discovery and invocation follow your Agent host's own loading rules.
-
-</details>
-
-**Manual installation:** copy the entire [skills/teach-me](skills/teach-me) folder into that skills parent directory. If your Agent cannot load skills, give it [SKILL.md](skills/teach-me/SKILL.md) as instructions and use `tma protocol` for the command details. The CLI connection works independently of a native skill loader.
-
-For CLI-managed installations, rerun the install command with the **same directory** after repository updates. The installer updates its own unmodified files and stops if it finds an unrelated skill or local edits. For manual installations, update your copied folder manually and preserve any local edits.
+The command creates `teach-me/SKILL.md` and reports the destination. Reload skills or open a new Agent session. Optionally check the same directory with `tma skill status --skills-dir "<your-agent-skills-directory>"`. An installed file and successful discovery by the host are separate checks.
 
 ### 3. Connect your Agent
 
-Reload skills or open a new Agent session, then use your host's skill invocation flow. For example:
+Ask your Agent to use `teach-me` for a specific task. It needs local command execution and a way to receive your replies. Visual instruction also requires an image viewer. Without a skill loader, have it read the [teaching instructions](skills/teach-me/SKILL.md) and `tma protocol`.
 
-> Use the teach-me skill to connect to the local Teach me, Agent App and teach me how to use Paint.
+To try the same flow manually without a model, use these commands in one terminal. The included [shortcut scene](docs/examples/save.json) works without a screenshot.
 
-The Agent can also connect directly through the CLI:
-
-```powershell
-tma start --client my-lesson --topic 'Learn to use Paint'
+```sh
+tma start --client lesson --topic "Save a document"
+tma show --client lesson docs/examples/save.json --wait --timeout 60
 ```
 
-Each Agent needs a distinct `--client` or `TEACH_ME_CLIENT`. During teaching, the Agent actively requests a fresh capture when visual guidance needs one, sends steps with `say`/`show`, and receives replies through its chosen mechanism, using `wait` when no verified native route is available. You operate the software. See `tma help` and the [Agent protocol](docs/AGENT-PROTOCOL.md), also available through `tma protocol`.
+Type a reply in the panel and press **Enter**. The terminal prints the delivered scene and your message. The receipt changes from **待接收** to **已接收** after the CLI acknowledges it. Use `tma wait --client lesson` to keep receiving, `tma clear --client lesson` to remove the guide, or `tma stop` to close the App. `tma show -` accepts a UTF-8 scene from stdin.
 
-### Optional: Codex preset
+Keep one stable client name per conversation and one inbox consumer. A running App asks before accepting a new connection. Select a teaching display when prompted. A verified session-specific event route may handle incoming messages. Otherwise the Agent uses `wait` or `say/show --wait`, with a timeout of 1–480 seconds. Installing the skill does not register a hook.
 
-Codex is the currently built-in skill-location preset. Codex users can replace step 2 with:
+### Optional Codex preset
 
-```powershell
-tma skill install --agent codex
-```
+`tma skill install --agent codex` uses `CODEX_HOME/skills` or `~/.codex/skills`. This is also the default for an unqualified skill install and the shortcut `npm run setup`. Other hosts can supply `--skills-dir` explicitly.
 
-Optionally check it with `tma skill status --agent codex`.
+## Using the desktop
 
-Its destination is `CODEX_HOME/skills/teach-me`, or `~/.codex/skills/teach-me` when unset. In a new Codex conversation, use `$teach-me`. The existing `npm run setup` shortcut builds the App, registers the CLI, and installs this Codex preset. Other hosts use the explicit directory flow above; their skill discovery has not been verified here.
+`npm start` opens the built App. `npm run app` rebuilds first. Click the pen on the small capsule for connection instructions or **指引工作台**. After connecting, open the conversation to copy an individual message or **复制笔记** for a Markdown transcript without attachment metadata.
 
-## Using the App
+| Default | Action |
+| --- | --- |
+| Ctrl+Alt+W | Start typing. Hold on Windows for push-to-talk. |
+| Ctrl+Alt+B | Edit your board, then return to click-through mode. |
+| Ctrl+Alt+H | Hide or show Agent guides. |
+| Ctrl+Alt+N | Send the configured next-step prompt when available. |
+| Enter / Shift+Enter / Esc | Send, insert a newline, or cancel the active text turn. |
 
-The UI requires Electron and has no browser mock backend. `npm run dev` is for frontend development and does not replace the desktop App.
+Settings include shortcut recording, light/dark/system appearance, auto-collapse, screen sharing, and speech options. The board is in memory. Save any work you need before ending the session or switching displays.
 
-The panel has three sizes: a default 120 × 48 DIP capsule, a 360-DIP-wide composer opened by the writing button or input shortcut, and a 520-DIP-wide conversation opened by replies, approvals, or the expand button. Replies arriving while you type show a notification without rearranging the input. Drafts, recording, approvals, and drawing edits prevent automatic collapse. The minimize control returns to the capsule while preserving the same input and draft. Drag the left grip or status bar to move the panel; its position is remembered across restarts. See the [panel mode rules](docs/rebuild/PANEL-MODES.md).
+**What gets shared.** On Windows, user messages include the teaching screen by default. The App takes the frame before focusing the composer. Remove it for this turn or turn automatic attachment off in settings. A failed capture offers a text-only retry. The Agent’s own `capture` requests use a separate permission setting, initially asking every time. The current-lesson permission has an interruptible three-second countdown and resets at lesson end or restart. Always allow skips that countdown. A custom speech endpoint receives audio when selected.
 
-The user drawing board uses [Excalidraw](https://github.com/excalidraw/excalidraw) under the MIT license; see [third-party notices](THIRD-PARTY-NOTICES.md). Open the drawing board from the panel without connecting an Agent first. Finish editing to restore click-through behavior, then reopen it to continue. The first Agent connection preserves existing drawings. You can attach the board to a message as a transparent image. User drawings and Agent annotations have separate clear controls. Board contents are held only in memory for the current App run.
+**Local files.** The profile defaults to `%APPDATA%/teach-me-agent-v2` on Windows and `$XDG_CONFIG_HOME/teach-me-agent-v2` or `~/.config/teach-me-agent-v2` on Linux. Set `TEACH_ME_AGENT_HOME` consistently to override it. Startup prunes sessions older than seven days. Keep screenshots, connection files and logs private.
 
-When disconnected, the writing entry opens connection instructions that you can copy. While you read older steps, new replies show a jump-to-latest prompt; automatic following resumes at the bottom. See the [T18 usage review](docs/rebuild/evidence/T18.md) for findings and proposed improvements. After building, developers can run `node scripts/dogfood.mjs` for an isolated instance, or add `--verify` to check the disconnected entry, reading position, and long-draft layout. Test data stays out of Git.
+## V2 changes and troubleshooting
 
-Settings open in a separate window that can be moved and resized. Save and cancel stay at the bottom, and closing settings preserves the teaching draft. Panel mode and content-height changes animate; reduced-motion preferences switch directly. See [T20](docs/rebuild/evidence/T20.md) for details and verification scope.
+- `start` and `attach` print only `{"id":"…"}`. Keep the same `--client` or `TEACH_ME_CLIENT`. Unknown, repeated and incompatible flags fail before delivery.
+- `wait` returns up to 64 messages and acknowledges after writing stdout. After interruption, resume with `wait`. Replaying a combined command can resend its outgoing message.
+- A positioning scene uses an inspected, shared frame from this display and lesson. Unsent drafts stay private. After a display change, capture a new frame. A shortcut-only scene can omit the frame.
+- Missing command? Check `npm prefix -g` and PATH. For a version mismatch, end the old App, rebuild and restart. For launch failures, run `npm start` and inspect `runtime.log` in the profile. Remote viewers may need the screen-sharing visibility option.
+- This release runs from source. Windows hardware, DPI, multiple displays, and real microphone behavior require separate native checks. See [verification notes](docs/rebuild/evidence/T55.md).
 
-The [T21 refinements](docs/rebuild/evidence/T21.md) use renderer compositing for transitions, remove the system title bar from settings, and add light, dark, and system color modes. Settings preview changes locally; saving applies them to all windows and the board toolbar. See the [appearance contract](docs/rebuild/APPEARANCE.md) for theme tokens and future desktop-pet plans.
+## Architecture and development
 
-## Project planning
+| Layer | Responsibility |
+| --- | --- |
+| [CLI](bin/teach-me.mjs) | Argument validation, local client identity, requests, stdout and acknowledgments |
+| [Core](src/core) | Lesson state, input and voice turns, permissions, frame visibility and coordinate mapping |
+| [Host](src/host) | Loopback server, lesson commands, files, Electron windows, Windows adapters and restricted preload |
+| [Shared](src/shared) | Typed messages, runtime validation, appearance and hotkeys |
+| [Renderer](src/renderer) | React panel, Studio, shared SVG guides, and a lazily loaded Excalidraw board |
 
-- [Project as memory: start here](MEMORY.md)
-- [Generated project context](docs/rebuild/CONTEXT.md)
-- [Planning guide](docs/rebuild/README.md)
-- [Product specification](docs/rebuild/PRODUCT.md)
-- [Architecture](docs/rebuild/ARCHITECTURE.md)
-- [Task status](docs/rebuild/tasks.json)
-- [Current handoff notes and limitations](docs/rebuild/PROGRESS.md)
-- [Acceptance criteria](docs/rebuild/ACCEPTANCE.md)
-- [Original design decisions](docs/DESIGN-NOTES.md)
+`npm run check` runs planning, project memory, boundaries, lint, formatting, Node tests, type checking, and the production build. For the interactive checks, use a graphical desktop and run these after installing dependencies.
 
-## Development
-
-This project was rebuilt from an empty branch. The previous implementation is preserved at `54623c6` on `codex/companion-rebuild`.
-
-Requires Windows and Node.js 24.
-
-Start with `npm run context:check`. Record new decisions, tasks, verification evidence, and handoff notes in the repository, then regenerate the context with `npm run context`. Both `npm run check` and CI reject stale context. See [project memory](MEMORY.md).
-
-```powershell
-npm ci
+```sh
 npm run check
-npm run app
+npx playwright-core install chromium
+npm run test:studio
+npm run test:desktop
+npm run smoke
 ```
 
-## Status and troubleshooting
+`test:studio` can also use a local Chromium executable via `CHROME`. `smoke` rebuilds and runs the desktop tests plus layout, delivery, settings, restart, and platform-specific checks. It opens temporary windows. Use a separate desktop for intrusive tests.
 
-If your terminal cannot find `tma`, use `npm prefix -g` to locate the global command directory, check that it is in PATH, and reopen the terminal. Before global registration, use `node bin/teach-me.mjs` from the checkout. Installing files does not start teaching or modify other Agent configuration.
-
-See the handoff notes for implemented features and unverified behavior. This branch has not completed all v1 functionality.
-
-If `npm run app` exits on its own, the terminal reports the Electron exit code, Windows status code, and runtime duration. Diagnostics are saved to `%APPDATA%/teach-me-agent-v2/runtime.log`, or inside `TEACH_ME_AGENT_HOME` when set; they do not include message text or tokens. Repeated launches report an existing instance so that a second process exiting normally is not mistaken for the original App closing. If remote control shows a taskbar icon but no floating panel, also check the App's screen-sharing visibility setting.
+[Project memory](MEMORY.md) · [Task graph](docs/rebuild/tasks.json) · [Decisions](docs/rebuild/DECISIONS.md) · [Third-party notices](THIRD-PARTY-NOTICES.md)

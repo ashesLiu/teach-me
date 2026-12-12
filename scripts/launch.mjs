@@ -1,14 +1,24 @@
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { profileDirectory } from '../src/host/profile.ts';
 import { failureMetadata, writeRuntimeEvent } from '../src/host/runtime-log.ts';
 const require = createRequire(import.meta.url);
 const home = profileDirectory();
+const root = fileURLToPath(new URL('../', import.meta.url));
+if (
+  !existsSync(path.join(root, 'dist/host/main.cjs')) ||
+  !existsSync(path.join(root, 'dist/ui/index.html'))
+) {
+  console.error('请先运行 npm run build，或使用 npm run app 构建并启动。');
+  process.exit(1);
+}
 const started = Date.now();
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
-const child = spawn(require('electron'), ['.', ...process.argv.slice(2)], {
+const child = spawn(require('electron'), [root, ...process.argv.slice(2)], {
   env,
   stdio: 'inherit',
   windowsHide: true,

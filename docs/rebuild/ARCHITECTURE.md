@@ -15,13 +15,13 @@ CLI / Agent（保留公开命令语义）
 
 教学取证与接收传输分离：skill要求画面不足时主动capture；接收优先已验证的宿主桥，wait兜底。当前Session队列/CLI仅实现长轮询，原生适配器是T28，不能把Renderer广播或宿主hook存在当成已唤醒。未来桥拥有会话绑定、可靠接收/ack及健康状态，Renderer边界不变，见[宿主接收契约](HOST-INTEGRATION.md)。
 
-## 渐进目录
+## 工程目录
 
 当前工程：`src/core/`（领域控制器）、`src/shared/`（DTO + schema）、`src/host/`（Electron 与 Windows 适配）、`src/renderer/`（React）和 `bin/`（CLI）。不读取旧 UI 来渲染新界面。
 
 产品安装入口由App、全局`tma`与`skills/teach-me/SKILL.md`组成。`bin/skill.mjs`只负责显式复制/检查技能，使用来源/hash防止覆盖外来或本地修改；不依赖Electron，也不访问教学凭据。CLI用模块路径定位App/协议/技能，用调用者cwd定位scene文件。源码setup构建后全局link并安装Codex技能；独立安装包仍为T08。技能纳入项目记忆源摘要，协议通过`tma protocol`按需提供，避免技能复制一份长协议后漂移。
 
-本分支是孤立的空分支，根 `package.json` 与锁文件只服务新实现。`npm run app` 启动新宿主；旧应用保留在另一分支。引用旧纯函数前须明确输入输出并补行为测试，不能把旧全局状态带进来。
+从空提交重建的历史见 ADR-001。V2 的 `npm run dev` 直接打开工作台服务，`npm start` 启动构建产物，`npm run app` 先构建后启动。命令行按需启动时复用同一个启动器，隔离运行时下载日志与 CLI 结果。
 
 ## 状态所有权
 
@@ -33,7 +33,7 @@ CLI / Agent（保留公开命令语义）
 | 语音 starting/recording/transcribing/review | 语音控制器 | 阶段与转写；不覆盖 Agent 状态 |
 | Agent 指引、笔迹、隐藏状态 | 场景服务 | 可见性、是否可清除、是否可附画板 |
 | 用户画板元素数、清除 epoch | 宿主 | 可清除/可附画板；renderer 持有完整编辑场景与历史 |
-| 草稿、展开态、hover | 面板 | 本地 UI 状态；尺寸意图报宿主 |
+| 草稿、展开态、hover | 面板持有文字，宿主持有档位 | 向宿主报告是否有草稿、悬停与尺寸 |
 
 用户画板使用 renderer 中的 Excalidraw 实例持有编辑场景、选择和撤销栈；宿主仅保存元素数与清除代数 epoch。固定 `board-change` DTO 不传第三方任意场景对象，只允许 overlay sender；清除、换屏与替换旧会话递增 epoch，晚到的更新失效。无会话也可绘画；首次连接同一屏幕时保留用户预先画的内容。Agent 场景仍由宿主管理，不能进入用户的选择/橡皮/撤销栈。发送附件由宿主调用固定的用户画板导出函数，合成独立 Agent 笔迹后验证 PNG，并再次校验 turn/session/epoch；编辑器不持有宿主 token 或句柄。内容不跨应用重启持久化。
 
@@ -65,9 +65,9 @@ ADR-029补充工作区容量：宿主按与setBounds相同的显示器下发pane
 
 外观DTO和内建语义token在shared/appearance.ts；宿主解析系统模式并广播，Renderer统一应用配色，设置表单提供局部预览。PanelMotion只管理原生包围范围/transition id/收尾，use-panel-motion驱动合成层，不逐帧跨进程resize。设置拖动仅接收该sender的限定指针增量与拖动id，保留客户区尺寸。主题和后续桌宠表现层边界见[APPEARANCE.md](APPEARANCE.md)。
 
-Renderer入口按mode分为教学面板、overlay和独立设置窗口。设置窗口是可复用的普通BrowserWindow，关闭时隐藏，不接管教学输入；其sender只有设置相关动作白名单。设置保存先持久化再更新运行配置，失败不关闭表单；捕获保护覆盖所有应用窗口。
+Renderer 入口按 mode 分为教学面板、overlay、独立设置窗口和无桌面桥接的工作台。设置窗口是可复用的普通BrowserWindow，关闭时隐藏，不接管教学输入；其sender只有设置相关动作白名单。设置保存先持久化再更新运行配置，失败不关闭表单；捕获保护覆盖所有应用窗口。
 
-共享 token 管颜色、字体、间距、圆角；组件按职责拆分 Header/Thread/ContinueOffer/Composer。收起只隐藏消息区域，不卸载输入组件。CSS 不承担业务状态机。
+共享 token 管颜色、字体、间距、圆角；组件按职责拆分 Panel、Conversation 与 Composer。收起只隐藏消息区域，不卸载输入组件。CSS 不承担业务状态机。
 
 单测验证领域判定和取消/去重；组件测试验证交互；协议测试走桥接双方；浏览器验证布局与可访问性；Windows 真机验证焦点、截图、穿透、多屏。jsdom 不承担布局验收。Vite 构建外单跑 tsc。
 

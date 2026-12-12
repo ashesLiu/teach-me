@@ -93,6 +93,16 @@ try {
   assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
   assert.ok(await sheet.isVisible());
   assert.deepEqual(errors, []);
+  const recovery = await browser.newPage();
+  recovery.setDefaultTimeout(7000);
+  // Block both the preload and the import until the user retries.
+  await recovery.route('**/Studio-*.js', (route) => route.abort());
+  await recovery.goto(server.resolvedUrls.local[0]);
+  await recovery.getByText('无法打开指引工作台').waitFor();
+  await recovery.unroute('**/Studio-*.js');
+  await recovery.getByRole('button', { name: '重新加载' }).click();
+  await recovery.locator('.artboard').waitFor();
+  console.log('PASS · failed Studio module shows a recovery action and reloads');
   console.log(
     'PASS · Studio drawing, PNG pixels, JSON round trip, undo/redo, failed and valid import, narrow layout',
   );

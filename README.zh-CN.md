@@ -1,144 +1,124 @@
-# Teach me, Agent
+# Teach me, Agent · V2
 
-[English](README.md) | 简体中文
+[English](README.md) | 简体中文 · [安装指南](INSTALL.md) · [Agent 协议](docs/AGENT-PROTOCOL.md) · [工程架构](docs/rebuild/ARCHITECTURE.md)
 
-用户留在当前软件中操作，Agent 用短句和屏幕上的指引一步步教学。
+在正在使用的软件里学操作。你的 Agent 讲一步，在屏幕上指出位置或提示快捷键，等你操作完再继续。鼠标和键盘始终由你控制。
 
-Teach me, Agent 与具体 Agent 无关，通过本地 CLI 连接你已有的 Agent 和桌面教学面板。Agent 需要能执行本地命令、查看图片并可靠接收App消息。是否使用当前环境支持的hook或事件通道，由Agent自行判断，合适时接通并验证消息能回到当前对话；否则使用工程自带的`tma wait`兜底。
-
-[让 Agent 安装](#让-agent-帮你安装) · [手动安装](#安装本机-agent-入口)
+**桌面伴学**把悬浮对话、穿透式指引和个人画板放在一起。**指引工作台**可以独立打开，直接在本地制作和导出教学标注。界面为中文，CLI 帮助为英文。
 
 ## 让 Agent 帮你安装
 
-在 Agent 中打开本仓库，把下面这句话发给它：
+让 Agent 打开仓库，发给它这一句即可。
 
-```text
-请读取本仓库的 INSTALL.md，按指引为当前 Agent 环境安装 Teach me, Agent 和 skill，并检查安装结果。
+> 请阅读本仓库的 INSTALL.md，为你当前所在的 Agent 环境安装 Teach me, Agent 及其技能，并验证安装结果。
+
+[安装指南](INSTALL.md)涵盖桌面应用、全局命令和宿主认可的技能目录。从源码安装需要 Node.js 24 或更高版本及 npm。完整桌面功能面向 Windows。带图形桌面的 Linux 可以使用文字、快捷键指引和画板。桌面截图、Windows 系统识音与原软件焦点恢复需要 Windows。
+
+## 先在浏览器试试工作台
+
+在仓库根目录运行以下命令，打开 Vite 打印的本机地址。
+
+```sh
+npm ci
+npm run dev
 ```
 
-[Agent 安装指南](INSTALL.md)包含环境准备、技能目录识别、安装和验证，由 Agent 完成这些步骤。下面保留手动安装方式。
+按 **A** 在湖畔练习图上拖出箭头，按 **V** 移动它，在侧栏改标签，再点「预览」和「导出图片」。按 **S** 画聚光区域，**N** 标序号，**Ctrl+Z** 撤销。也可以拖入、粘贴或打开自己的 PNG、JPEG、WebP。图片在当前页面内处理，刷新或换图前请先导出。
+
+PNG 包含背景和标注。「下载 JSON」保存教学文案和原图像素坐标，不含底图。要发给桌面教学端，请导入本次教学实际返回的画面，在侧栏填写对应的画面编号，再导出。示例图与桌面没有坐标对应关系。
 
 ## 安装本机 Agent 入口
 
 ### 1. 安装 App 和 CLI
 
-需要 Windows 和 Node.js 24。在仓库目录运行：
+刚刚安装过锁定依赖时可跳过第一行。
 
-```powershell
+```sh
 npm ci
 npm run build
+npm run desktop:install
 npm link --offline
 tma --version
+tma doctor
 ```
 
-这会注册 `tma`，并保留 `teach-me-agent` 兼容别名。CLI 链接到此 checkout，移动仓库后需重新注册。独立安装包尚未交付，仍属 T08。
+`desktop:install` 会按需下载 Electron。全局命令 `tma` 和 `teach-me-agent` 链接到当前仓库，请保留目录。未注册时可用 `node bin/teach-me.mjs`。`doctor` 检查构建、运行平台、应用版本与连接，不启动窗口。首次教学前 `running` 为 `false` 属于正常情况。
 
 ### 2. 安装 skill
 
-手动安装时，找到**你的 Agent 认可的技能父目录**并替换下面的路径占位符。安装 skill 只需这一条命令：
+把路径替换为你的 Agent 认可的**技能父目录**，只需执行这一条安装命令。
 
-```powershell
-tma skill install --skills-dir "<your-agent-skills-directory>"
+```sh
+tma skill install --skills-dir "<你的技能目录>"
 ```
 
-成功后，这条命令本身就会返回安装位置和状态。
-
-<details>
-<summary>可选：查看安装位置和状态</summary>
-
-下面两条只做检查，不执行安装：
-
-```powershell
-tma skill path --skills-dir "<your-agent-skills-directory>"
-tma skill status --skills-dir "<your-agent-skills-directory>"
-```
-
-安装后的结构是：
-
-```text
-<your-agent-skills-directory>/
-  teach-me/
-    SKILL.md
-```
-
-状态命令应返回 `"status": "installed"`。这表示文件安装成功；技能发现与调用仍遵循你的 Agent 宿主自身的加载规则。
-
-</details>
-
-**手动安装：**把整个 [skills/teach-me](skills/teach-me) 文件夹复制到该技能父目录。如果 Agent 不支持加载 skill，可以让它直接读取 [SKILL.md](skills/teach-me/SKILL.md) 作为指引，再通过 `tma protocol` 查看命令协议；CLI 连接本身不依赖原生 skill 加载器。
-
-通过 CLI 安装的版本，仓库更新后用**同一个目录**重新运行安装命令。安装器只更新自己安装且未经修改的文件，遇到外来技能或本地修改会停止，不静默覆盖。手动安装的版本请自行更新副本，并保留本地修改。
+安装器创建 `teach-me/SKILL.md` 并返回目标路径。按宿主规则重新加载技能，或开启新会话。可以用 `tma skill status --skills-dir "<你的技能目录>"` 检查文件状态。宿主能否识别和调用还需单独验证。
 
 ### 3. 让 Agent 连接
 
-重新加载技能或开启新的 Agent 会话，按宿主的技能调用方式使用。例如：
+告诉 Agent 要学什么，请它使用 `teach-me`。Agent 需要能执行本机命令并接收面板回复。视觉指引还要求能打开图片。若宿主没有技能加载器，可让它直接阅读[教学说明](skills/teach-me/SKILL.md)和 `tma protocol`。
 
-> 使用 teach-me skill 连接本机 Teach me, Agent 应用，教我使用画图。
+你也可以先用终端扮演教学端。以下[快捷键示例](docs/examples/save.json)不依赖屏幕截图。
 
-Agent 也可以直接通过 CLI 连接：
-
-```powershell
-tma start --client my-lesson --topic '学习使用画图'
+```sh
+tma start --client lesson --topic "保存文档"
+tma show --client lesson docs/examples/save.json --wait --timeout 60
 ```
 
-每个 Agent 使用不同的 `--client` 或 `TEACH_ME_CLIENT`。教学期间，视觉指引需要新画面时由Agent主动capture，用`say`/`show`给出步骤，自主选择接收方式，没有已验证的原生通路时用wait兜底；用户自己操作软件。命令见`tma help`，完整[Agent协议](docs/AGENT-PROTOCOL.md)也可通过`tma protocol`查看。
+在面板里输入回复，按 **Enter**。终端会打印场景交付结果和你的消息，CLI 确认后面板从「待接收」变为「已接收」。运行 `tma wait --client lesson` 继续收消息，`tma clear --client lesson` 清掉指引，`tma stop` 关闭应用。`tma show -` 还可以从标准输入读 UTF-8 场景。
 
-### 可选：Codex 预设
+每个对话使用稳定且不同的客户端名，同一教学只保留一个接收者。应用已启动时，新连接要经过面板批准。多屏时按提示选定教学屏幕。Agent 可以使用已验证能唤醒当前对话的会话级事件通路，缺少可靠通路时用 `wait` 或 `say/show --wait`，超时为 1–480 秒。安装技能不会自动注册 hook。
 
-当前内置的技能位置预设是 Codex。使用 Codex 时，可用下面命令代替第 2 步：
+### 可选的 Codex 预设
 
-```powershell
-tma skill install --agent codex
-```
+`tma skill install --agent codex` 安装到 `CODEX_HOME/skills` 或 `~/.codex/skills`。未指定位置的 skill 安装及 `npm run setup` 使用这一默认位置。其他宿主请显式指定 `--skills-dir`。
 
-需要检查时，可选运行 `tma skill status --agent codex`。
+## 使用桌面应用
 
-目标目录是 `CODEX_HOME/skills/teach-me`，未设置时为 `~/.codex/skills/teach-me`；新 Codex 对话可使用 `$teach-me`。现有 `npm run setup` 快捷方式会构建 App、注册 CLI 并安装这个 Codex 预设。其他宿主使用上面的显式目录流程，其技能发现尚未在本工程验收。
+`npm start` 启动已构建的版本。`npm run app` 会先构建。点击小胶囊上的笔，未连接时可复制连接说明或打开指引工作台。教学过程中可以复制单条消息，也可以点「复制笔记」取得整课 Markdown 正文，笔记不含附件信息。
 
-## 使用应用
+| 默认按键 | 行为 |
+| --- | --- |
+| Ctrl+Alt+W | 单击输入。在 Windows 上按住可说话 |
+| Ctrl+Alt+B | 进入画板编辑，再按恢复鼠标穿透 |
+| Ctrl+Alt+H | 隐藏或显示 Agent 指引 |
+| Ctrl+Alt+N | 条件允许时发送「下一步呢？」或自定义文案 |
+| Enter / Shift+Enter / Esc | 发送、换行或取消当前输入 |
 
-UI 不包含浏览器模拟后端，必须由 Electron 加载；`npm run dev` 只用于前端开发，不能代替真实桌面运行。
+设置中可录入快捷键、预览浅色与深色或跟随系统、调整自动收起、共享可见性及语音。画板保留在内存里，切屏或结束前请自行留存所需内容。
 
-面板有小/中/大三档：默认120×48 DIP双入口胶囊，点击写字或输入快捷键打开360宽输入框，收到回复/审批或点击展开显示520宽完整对话。输入中收到回复只标记新消息；草稿、录音、审批和画板编辑期间不自动收小。横线可手动收成胶囊，输入与草稿保持同一份；拖动左侧把手/状态栏可移动，重启记住位置。完整规则见 [三档面板决议](docs/rebuild/PANEL-MODES.md)。
+**画面共享。** Windows 默认在输入框获得焦点前截取整个教学屏幕，随用户消息附上。可以在本条消息移除截图，或在设置中关闭。截图失败时可重试或仅发文字。Agent 主动请求 `capture` 由另一项权限控制，默认逐次询问。「本次教学」提供三秒倒计时，教学结束或重启后失效。「始终允许」直接同意。选用自定义语音 API 时，录音会发往你配置的服务。
 
-用户画板复用 [Excalidraw](https://github.com/excalidraw/excalidraw)（MIT，见 [第三方声明](THIRD-PARTY-NOTICES.md)）。在面板点击“画板”打开编辑工具，无需先连接 Agent。右上角“完成画板”恢复点击穿透；再次打开可继续编辑。首次连接 Agent 会保留已画内容，勾选“附画板”随消息发送透明图片。用户清除与 Agent 清除独立；画板内容仅在本次应用运行内存中保留。
+**本地文件。** Windows 默认目录为 `%APPDATA%/teach-me-agent-v2`，Linux 使用 `$XDG_CONFIG_HOME/teach-me-agent-v2` 或 `~/.config/teach-me-agent-v2`。可为 App 与 CLI 设置同一 `TEACH_ME_AGENT_HOME`。启动时清理七天前的教学目录。请妥善保管截图、连接文件与日志。
 
-未连接时点写字可查看并复制连接说明。上翻阅读旧步骤时，新回复只显示跳至最新的提示；回到底部后继续跟随。实际试用记录与下一步优化建议见 [T18](docs/rebuild/evidence/T18.md)。开发时可用 `node scripts/dogfood.mjs` 启动隔离体验实例，用 `--verify` 回归入口、阅读和长草稿布局；先运行构建，测试数据不进 Git。
+## V2 变化与排查
 
-设置入口打开独立窗口，可拖动、调整大小；保存/取消固定在底部，关闭后教学草稿继续保留。三档和内容高度重新测量均连续过渡，系统减少动态效果时直接切换；详情与验证范围见 [T20](docs/rebuild/evidence/T20.md)。
+- `start` 和 `attach` 只输出 `{"id":"…"}`。后续沿用 `--client` 或 `TEACH_ME_CLIENT`。重复、未知和冲突的选项会在投递前被拒绝。
+- 每次 `wait` 最多接收 64 条，输出成功后确认。意外中断后用 `wait` 续收，重复整个组合命令可能再次发送教学内容。
+- 定位指引要使用本次教学、当前屏幕实际查看过的已分享截图。用户未提交的草稿图不可用。切换屏幕后需要重新取图。只有快捷键的场景可以省略截图。
+- 找不到命令时检查 `npm prefix -g` 和 PATH。版本不一致时结束旧应用，重新构建并启动。启动异常时看 `npm start` 输出和配置目录的 `runtime.log`。远程桌面看不到应用时，检查共享可见性设置。
+- 当前交付为源码版本。Windows 物理设备、不同 DPI、多屏和真实麦克风须单独验证，详见[本轮证据](docs/rebuild/evidence/T55.md)。
 
-后续体验修正在[T21](docs/rebuild/evidence/T21.md)：过渡使用页面合成层，设置去除系统标题栏，新增浅色/深色/跟随系统；当前设置窗口预览，保存后所有窗口与画板工具栏应用。主题token与后续桌宠规划见[外观契约](docs/rebuild/APPEARANCE.md)。
+## 架构与开发
 
-## 项目规划
+| 层次 | 职责 |
+| --- | --- |
+| [CLI](bin/teach-me.mjs) | 参数校验、客户端身份、本机请求、结果输出与接收确认 |
+| [Core](src/core) | 会话、输入与语音轮次、审批、画面可见性和坐标映射 |
+| [Host](src/host) | 本机 HTTP、教学命令、文件、Electron 窗口、Windows 适配和受限桥接 |
+| [Shared](src/shared) | 类型、运行时协议校验、主题和热键 |
+| [Renderer](src/renderer) | React 面板、工作台、共用 SVG 指引和按需加载的 Excalidraw 画板 |
 
-- [项目即记忆：新 Agent 从这里开始](MEMORY.md)
-- [自动生成的当前上下文](docs/rebuild/CONTEXT.md)
-- [计划入口](docs/rebuild/README.md)
-- [产品规格](docs/rebuild/PRODUCT.md)
-- [架构](docs/rebuild/ARCHITECTURE.md)
-- [任务状态](docs/rebuild/tasks.json)
-- [接续记录与限制](docs/rebuild/PROGRESS.md)
-- [验收标准](docs/rebuild/ACCEPTANCE.md)
-- [原始设计决议](docs/DESIGN-NOTES.md)
+`npm run check` 包括规划、项目记忆、分层、lint、格式、Node 测试、类型和生产构建。在有图形桌面的环境下，安装依赖后可运行完整的本机检查。
 
-## 开发
-
-本分支从空白开始重建。旧工作在 `codex/companion-rebuild` 的 `54623c6`。
-
-Windows + Node.js 24。
-
-开始工作先运行 `npm run context:check`；每轮将新决议、任务、验证证据与接续要点写回项目，再用 `npm run context` 刷新摘要。`npm run check` 与 CI 会拒绝过期上下文，详见 [项目记忆](MEMORY.md)。
-
-```powershell
-npm ci
+```sh
 npm run check
-npm run app
+npx playwright-core install chromium
+npm run test:studio
+npm run test:desktop
+npm run smoke
 ```
 
-## 状态与排查
+可用 `CHROME` 为 `test:studio` 指定现有 Chromium 可执行文件。`smoke` 会重新构建并运行桌面用例、布局、投递、设置、重启和对应平台的验证。测试会打开窗口，建议使用隔离桌面。
 
-若终端找不到 `tma`，用 `npm prefix -g` 核对全局命令目录是否在 PATH 中，并重新打开终端；没有注册时可在仓库内使用 `node bin/teach-me.mjs`。安装文件不会自动启动教学或修改 Agent 的其他配置。
-
-当前实现与未验证能力详见接续记录。本分支尚未完成全部 v1 功能。
-
-若 `npm run app` 自行结束，终端会输出 Electron 的退出码、Windows 状态码和运行时长。诊断保存在 `%APPDATA%/teach-me-agent-v2/runtime.log`（设置 `TEACH_ME_AGENT_HOME` 时位于该目录）；不包含对话正文或 token。重复启动会提示已有实例，避免将第二个进程正常退出误认为原窗口退出。远控里有任务栏图标但没有浮窗时，同时检查设置中的远控可见开关。
+[项目记忆](MEMORY.md) · [任务图](docs/rebuild/tasks.json) · [决策记录](docs/rebuild/DECISIONS.md) · [第三方说明](THIRD-PARTY-NOTICES.md)

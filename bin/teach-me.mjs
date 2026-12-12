@@ -2,7 +2,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { profileDirectory } from '../src/host/profile.ts';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -10,7 +9,6 @@ import { parseCommand } from './arguments.mjs';
 import { postJson } from './http.mjs';
 import { installSkill, skillDestination, skillStatus } from './skill.mjs';
 
-const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const home = profileDirectory();
 let parsed;
@@ -154,7 +152,8 @@ Usage: tma <command> [options]
 Aliases: teach-me-agent / node bin/teach-me.mjs
 
 Commands:
-  doctor                              Check build, platform and connection\n  start [--topic TOPIC] [--display ID]  Start the App and a teaching session
+  doctor                              Check build, platform and connection
+  start [--topic TOPIC] [--display ID]  Start the App and a teaching session
   attach --session ID                 Request access to an existing session
   wait [--timeout SECONDS]             Wait for user messages (default: 480)
   say TEXT [--append] [--wait]         Send a short message; --append extends
@@ -180,9 +179,9 @@ Use --skills-dir DIR to install into your Agent's skills directory.
 The optional --agent codex flag selects the built-in location preset.
 Default skill directory: CODEX_HOME/skills or ~/.codex/skills.
 
-Example scene: {"say":"Click here","pattern":"point","to":[100,100]}
-Coordinates are pixels in the latest screenshot. Open each returned image
-path with your Agent's image tool.`,
+Keyboard scene (no screenshot): {"say":"Save","pattern":"keys","keys":["Ctrl","S"]}
+Visual scene: {"say":"Open","shot":"s1","pattern":"point","to":[100,100]}
+Use pixels from the inspected shot. Check desktopCapture with doctor first.`,
     );
   } else if (command === 'start') {
     let secret = '';
@@ -193,9 +192,11 @@ path with your Agent's image tool.`,
         throw new Error('请先运行 npm run build');
       });
       secret = randomUUID();
-      const env = { ...process.env, TMA_LAUNCH_SECRET: secret };
+      const env = { ...process.env, TEACH_ME_AGENT_HOME: home, TMA_LAUNCH_SECRET: secret };
       delete env.ELECTRON_RUN_AS_NODE;
-      const child = spawn(require('electron'), [root], {
+      // Electron may install its runtime on first use. Keep its progress off the JSON stream.
+      const child = spawn(process.execPath, [path.join(root, 'scripts/launch.mjs')], {
+        cwd: root,
         detached: true,
         windowsHide: true,
         stdio: 'ignore',
@@ -210,7 +211,7 @@ path with your Agent's image tool.`,
           launchError = new Error(`Electron 启动失败（${code}），请用 npm start 查看诊断`);
       });
       child.unref();
-      for (let n = 0; n < 100; n++) {
+      for (let n = 0; n < 600; n++) {
         await pause(150);
         if (launchError) throw launchError;
         endpoint = await read(endpointFile);
@@ -260,7 +261,14 @@ path with your Agent's image tool.`,
       if ((await fs.stat(text)).size > 512 * 1024) throw new Error('场景超过 512KB');
       text = await fs.readFile(text, 'utf8');
     }
-    const delivered = await call('show', JSON.parse(text));
+    if (Buffer.byteLength(text) > 512 * 1024) throw new Error('场景超过 512KB');
+    let scene;
+    try {
+      scene = JSON.parse(text.trim());
+    } catch {
+      throw new Error('场景需要有效的 UTF-8 JSON，请检查文件或标准输入');
+    }
+    const delivered = await call('show', scene);
     if (seconds) await deliverThenWait(delivered, seconds);
     else out(delivered);
   } else if (command === 'zoom') {

@@ -181,3 +181,22 @@ button.primary:hover:not(:disabled) {
   scrollbar-color: var(--line) transparent;
   scrollbar-width: thin;
 }
+
+.editor-failure {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  margin: auto;
+  width: min(calc(100vw - 32px), 380px);
+  height: fit-content;
+  padding: 18px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: var(--text);
+}
+.editor-failure p {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 8px 0 18px;
+}

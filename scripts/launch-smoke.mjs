@@ -77,7 +77,8 @@ try {
   }
   console.log(`PASS: duplicate startup preserves PID; ${idleMs}ms idle stays online`);
   const killedPid = live.pid;
-  process.kill(killedPid);
+  // A normal SIGTERM can be handled as a graceful quit by Electron on Unix.
+  process.kill(killedPid, 'SIGKILL');
   live = null;
   const killed = await launchProcess.exited;
   assert.notEqual(killed.code, 0);

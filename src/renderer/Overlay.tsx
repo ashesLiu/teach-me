@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { EditorBoundary, EditorFailure } from './EditorBoundary.tsx';
 import { Guides } from './Guides.tsx';
 import { useHost } from './use-host.ts';
 import type { BoardExporter } from './UserBoard.tsx';
@@ -85,11 +86,28 @@ export function Overlay() {
   if (!state) return null;
   return (
     <div className={`overlay ${state.editing ? 'editing' : ''}`}>
-      <Suspense fallback={state.editing ? <p className="board-loading">正在打开画板…</p> : null}>
-        {(mounted || state.editing) && (
-          <UserBoard state={state} act={act} onExporter={onExporter} />
-        )}
-      </Suspense>
+      <EditorBoundary
+        fallback={
+          state.editing ? (
+            <EditorFailure name="画板" close={() => act({ type: 'edit', on: false })} />
+          ) : null
+        }
+      >
+        <Suspense
+          fallback={
+            state.editing ? (
+              <div className="board-loading">
+                正在打开画板…{' '}
+                <button onClick={() => act({ type: 'edit', on: false })}>退出画板</button>
+              </div>
+            ) : null
+          }
+        >
+          {(mounted || state.editing) && (
+            <UserBoard state={state} act={act} onExporter={onExporter} />
+          )}
+        </Suspense>
+      </EditorBoundary>
       <canvas data-board ref={canvasRef} />
       {!state.guidesHidden && (
         <Guides area={area} items={state.guides.filter((g) => g.type !== 'stroke')} />
