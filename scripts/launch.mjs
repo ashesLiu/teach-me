@@ -1,12 +1,10 @@
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
-import os from 'node:os';
+import { profileDirectory } from '../src/host/profile.ts';
 import { failureMetadata, writeRuntimeEvent } from '../src/host/runtime-log.ts';
 const require = createRequire(import.meta.url);
-const home =
-  process.env.TEACH_ME_AGENT_HOME ||
-  path.join(process.env.APPDATA || path.join(os.homedir(), '.config'), 'teach-me-agent-v2');
+const home = profileDirectory();
 const started = Date.now();
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;

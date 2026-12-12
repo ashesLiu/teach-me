@@ -27,11 +27,26 @@ export function useHost() {
       try {
         const next = await bridge.perform(action);
         receive(next);
-        setFailure('');
+        if (
+          ![
+            'resize',
+            'panel-context',
+            'panel-motion-end',
+            'hover',
+            'panel-drag',
+            'settings-drag',
+            'board-change',
+          ].includes(action.type)
+        )
+          setFailure('');
         return next;
       } catch (e) {
-        setFailure((e as Error).message);
-        throw e;
+        const message = (e as Error).message.replace(
+          /^Error invoking remote method '[^']+': (Error: )?/,
+          '',
+        );
+        setFailure(message);
+        throw new Error(message);
       }
     },
     [receive],

@@ -73,8 +73,9 @@ async function run() {
   await act({ type: 'prepare' });
   await until(async () => !(await state()).panelAnimating);
   const firstTurn = (await state()).input.turnId;
-  const nativeHandle = panel.getNativeWindowHandle.bind(panel);
-  panel.getNativeWindowHandle = () => {
+  const restoreMethod = process.platform === 'win32' ? 'getNativeWindowHandle' : 'setFocusable';
+  const original = panel[restoreMethod].bind(panel);
+  panel[restoreMethod] = () => {
     throw new Error('injected native window failure');
   };
   console.log('READY: first message');
@@ -86,7 +87,7 @@ async function run() {
     async () => (await state()).input.error?.includes('消息已发送'),
     interactive ? 300000 : 5000,
   );
-  panel.getNativeWindowHandle = nativeHandle;
+  panel[restoreMethod] = original;
   await until(async () => (await js('document.querySelector("textarea").value')) === '');
   assert.equal((await state()).input.turnId, null);
   assert.match(await js('document.querySelector("[role=alert]").textContent'), /已发送.*焦点/);

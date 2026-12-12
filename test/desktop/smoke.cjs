@@ -333,7 +333,10 @@ async function run() {
     assert.equal(hideEvents, 0);
     assert.ok(chrome.every((w) => !w.isContentProtected()));
     chrome.forEach((w) => w.removeListener('hide', onHide));
-    checks.push('failed capture restores panel visibility');
+    const plain = await perform({ type: 'prepare', textOnly: true });
+    assert.equal(plain.screenshotAvailable, false);
+    assert.equal(plain.input.phase, 'editing');
+    checks.push('failed capture restores panel visibility and permits a text-only retry');
     await perform({ type: 'cancel' });
   } finally {
     desktopCapturer.getSources = originalSources;

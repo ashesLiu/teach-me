@@ -1,3 +1,5 @@
+import { profileDirectory } from './profile.ts';
+import { lessonNotes } from '../core/notes.ts';
 import { app, BrowserWindow, clipboard, globalShortcut, nativeTheme, screen } from 'electron';
 import pkg from '../../package.json' with { type: 'json' };
 import { startServer } from './server.ts';
@@ -9,7 +11,7 @@ import { Timeline, project, type Role } from './projection.ts';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { defaults, settingsSchema, canContinue } from '../shared/protocol.ts';
+import { defaults, canContinue } from '../shared/protocol.ts';
 import { hotkeyActions, hotkeyLabels } from '../shared/hotkeys.ts';
 import type { HotkeyAction } from '../shared/hotkeys.ts';
 import { resolveScheme, themes } from '../shared/appearance.ts';
@@ -19,7 +21,7 @@ import { InputController } from '../core/input.ts';
 import { WindowsAdapter } from './windows.ts';
 import { VoiceController } from '../core/voice.ts';
 import { SystemSpeech, transcribe } from './speech.ts';
-import { pruneSessions } from './storage.ts';
+import { pruneSessions, readSettings, saveSettings } from './storage.ts';
 import { setWindowInput } from './window-policy.ts';
 import { failureMetadata, writeRuntimeEvent } from './runtime-log.ts';
 import { panelBounds } from '../core/panel-layout.ts';
@@ -34,10 +36,7 @@ import { PanelMotion } from './panel-motion.ts';
 
 app.setName('Teach me, Agent');
 app.commandLine.appendSwitch('enable-features', 'AllowWindowCaptureExclusionInRemoteSessions');
-app.setPath(
-  'userData',
-  process.env.TEACH_ME_AGENT_HOME || path.join(app.getPath('appData'), 'teach-me-agent-v2'),
-);
+app.setPath('userData', profileDirectory());
 if (!app.requestSingleInstanceLock()) {
   console.log('应用已在运行，本次启动退出；不会创建第二个窗口。');
   app.exit(0);
@@ -309,19 +308,6 @@ function autoCollapse() {
     );
   }
 }
-async function readSettings() {
-  try {
-    settings = settingsSchema.parse(
-      JSON.parse(await fs.readFile(path.join(home, 'settings.json'), 'utf8')),
-    );
-  } catch {
-    settings = { ...defaults };
-  }
-}
-async function saveSettings(next: Settings) {
-  const portable = next.captureTier === 'lesson' ? { ...next, captureTier: 'ask' } : next;
-  await fs.writeFile(path.join(home, 'settings.json'), JSON.stringify(portable, null, 2));
-}
 const hotkeyHandlers: Record<HotkeyAction, () => unknown> = {
   input: async () => {
     if (talkBusy) return;
@@ -359,9 +345,14 @@ const hotkeyHandlers: Record<HotkeyAction, () => unknown> = {
       const starting = action({ type: 'voice-start' }).catch((e) => {
         if (!stopIfRecovering()) fail(e);
       });
-      while (await windows.talkDown(accelerator)) {
-        if (stopIfRecovering()) return;
-        await wait(40);
+      try {
+        while (await windows.talkDown(accelerator)) {
+          if (stopIfRecovering()) return;
+          await wait(40);
+        }
+      } catch (error) {
+        if (!stopIfRecovering()) await voice.cancel();
+        throw error;
       }
       if (stopIfRecovering()) return;
       await voice.stop();
@@ -379,6 +370,7 @@ const hotkeyHandlers: Record<HotkeyAction, () => unknown> = {
   },
 };
 function registerHotkeys(map: Settings['hotkeys']) {
+  const unavailable: string[] = [];
   for (const act of hotkeyActions) {
     const key = map[act];
     if (
@@ -395,8 +387,9 @@ function registerHotkeys(map: Settings['hotkeys']) {
         });
       })
     )
-      throw new Error(`快捷键 ${key}（${hotkeyLabels[act]}）被占用`);
+      unavailable.push(`${key}（${hotkeyLabels[act]}）`);
   }
+  if (unavailable.length) throw new Error(`快捷键 ${unavailable.join('、')} 被占用`);
 }
 function applyCaptureVisibility() {
   for (const window of [panel, overlay, settingsWindow, studio])
@@ -418,6 +411,7 @@ const frames = new Frames({
 const lesson: Lesson = new Lesson(
   {
     version: pkg.version,
+    desktopCapture: !!windows,
     frames,
     currentDisplay: () => target().id,
     displays: () => screen.getAllDisplays().map((d) => d.id),
@@ -526,6 +520,9 @@ const input: InputController = new InputController({
 const voice = new VoiceController({
   prepare: async () => {
     lesson.require();
+    const id = voice.state.id;
+    if (input.state.phase === 'editing') await input.cancel();
+    if (voice.state.id !== id) return;
     changePanel('input');
     await input.prepare(false);
   },
@@ -595,14 +592,29 @@ async function action(a: Action) {
     case 'open-studio':
       await openStudio();
       break;
+    case 'copy-lesson': {
+      const session = lesson.current;
+      if (!session || a.sessionId !== session.id) throw new Error('教学已切换，请重新复制');
+      if (a.messageId) {
+        const message = session.messages[a.messageId - 1];
+        if (!message) throw new Error('这条消息已失效');
+        clipboard.writeText(message.text);
+      } else clipboard.writeText(lessonNotes(session.topic, session.messages));
+      break;
+    }
     case 'copy-connect':
       clipboard.writeText(
-        `请使用 $teach-me skill 连接本机 Teach me, Agent，开始一次教学。\n请运行：tma start\n未注册全局命令时可运行：node "${path.join(app.getAppPath(), 'bin', 'teach-me.mjs')}" start\n连接后用 wait 等待我的提问，用 say 回复。`,
+        `请使用 teach-me 技能 连接本机 Teach me, Agent，开始一次教学。\n请运行：tma start\n未注册全局命令时可运行：node "${path.join(app.getAppPath(), 'bin', 'teach-me.mjs')}" start\n连接后用 wait 等待我的提问，用 say 回复。`,
       );
       break;
     case 'submit':
       error = null;
-      await input.submit(a.turnId, a.text, a.attachBoard, a.attachScreenshot);
+      await input.submit(
+        a.turnId,
+        a.text,
+        a.attachBoard,
+        settings.attachScreenshot && a.attachScreenshot !== false,
+      );
       break;
     case 'cancel':
       error = null;
@@ -755,7 +767,7 @@ async function action(a: Action) {
           globalShortcut.unregisterAll();
           registerHotkeys(a.settings.hotkeys);
         }
-        await saveSettings(a.settings);
+        await saveSettings(home, a.settings);
       } catch (e) {
         if (hotkeysChanged) {
           globalShortcut.unregisterAll();
@@ -832,8 +844,10 @@ async function action(a: Action) {
     case 'voice-start':
       lesson.require();
       if (hasDraft) throw new Error('先发送文字草稿，再按住说话');
-      if (input.state.phase === 'editing') await input.cancel();
-      if (input.state.phase !== 'idle') throw new Error('请先发送或取消文字输入');
+      if (!windows && settings.voice.engine === 'system')
+        throw new Error('请在设置中选择本地程序或自定义语音识别');
+      if (!['editing', 'idle'].includes(input.state.phase))
+        throw new Error('请先发送或取消文字输入');
       await voice.start();
       break;
     case 'voice-stop':
@@ -1024,7 +1038,7 @@ app
     await fs.mkdir(home, { recursive: true });
     runtimeEvent('startup');
     await pruneSessions(home, 7);
-    await readSettings();
+    settings = await readSettings(home);
     if (settings.captureTier === 'lesson') settings = { ...settings, captureTier: 'ask' };
     try {
       panelPosition = panelPositionSchema.parse(

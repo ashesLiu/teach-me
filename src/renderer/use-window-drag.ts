@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import type { PointerEvent } from 'react';
 import type { Action } from '../shared/protocol.ts';
 
-export function useWindowDrag(type: 'settings-drag', act: (a: Action) => void) {
+export function useWindowDrag(type: 'settings-drag' | 'panel-drag', act: (a: Action) => void) {
   const drag = useRef<{
     pointer: number;
     id: string;

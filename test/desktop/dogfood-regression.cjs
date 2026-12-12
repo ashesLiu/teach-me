@@ -59,6 +59,11 @@ module.exports = async ({ panel, call, start, home, copied }) => {
     await pause(120);
     assert.ok(Math.abs((await js('document.querySelector(".thread").scrollTop')) - before) < 3);
     assert.match(await js('document.querySelector(".new-messages").textContent'), /1 条新回复/);
+    await call('say', { text: ' 追加的说明。', append: true });
+    await until(() =>
+      js('document.querySelector(".message:last-child").innerText.includes("追加的说明")'),
+    );
+    assert.match(await js('document.querySelector(".new-messages").textContent'), /1 条新回复/);
     await screenshot('reading-position');
     await js(`document.querySelector('button[aria-label="设置"]').click()`);
     await pause(100);
@@ -149,7 +154,7 @@ module.exports = async ({ panel, call, start, home, copied }) => {
     await settingsWindow.webContents.insertText('继续教学');
     const originalWrite = fs.writeFile;
     fs.writeFile = async (file, ...args) => {
-      if (file === path.join(home, 'settings.json')) throw new Error('合成设置保存失败');
+      if (file === path.join(home, 'settings.json.tmp')) throw new Error('合成设置保存失败');
       return originalWrite(file, ...args);
     };
     try {

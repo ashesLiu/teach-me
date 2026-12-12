@@ -1333,7 +1333,7 @@
       "id": "T54",
       "title": "V2 桌面面板与本地指引工作台",
       "milestone": "M5",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": [
         "T01"
       ],
@@ -1350,7 +1350,7 @@
       "evidence": [
         "docs/rebuild/evidence/T54.md"
       ],
-      "notes": "完成单输入面、状态反馈与本地指引工作台，运行真实渲染与交互检查。"
+      "notes": "完成独立工作台、SVG 指引和三档桌面面板。真实 Chromium 导出、Electron 窗口与 CLI 全程收发在 Linux 虚拟显示通过，Windows 硬件仍分项验收。"
     },
     {
       "id": "T55",
@@ -1377,11 +1377,6 @@
     }
   ],
   "nextUp": [
-    {
-      "taskId": "T54",
-      "reason": "2026-12-12 用户授权 V2 完整升级，前次切片范围限制已结束。",
-      "action": "完成单输入面、状态反馈与本地指引工作台，运行真实渲染与交互检查。"
-    },
     {
       "taskId": "T55",
       "reason": "2026-12-12 用户授权 V2 完整升级，前次切片范围限制已结束。",

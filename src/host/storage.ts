@@ -1,3 +1,4 @@
+import { defaults, settingsSchema, type Settings } from '../shared/protocol.ts';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 export async function pruneSessions(home: string, days: number) {
@@ -15,5 +16,31 @@ export async function pruneSessions(home: string, days: number) {
     const stat = await fs.stat(realTarget);
     if (stat.mtimeMs < Date.now() - days * 86400000)
       await fs.rm(realTarget, { recursive: true, force: true });
+  }
+}
+
+function persistentSettings(value: Settings): Settings {
+  return value.captureTier === 'lesson' ? { ...value, captureTier: 'ask' } : value;
+}
+export async function readSettings(home: string): Promise<Settings> {
+  try {
+    const saved = JSON.parse(await fs.readFile(path.join(home, 'settings.json'), 'utf8'));
+    const result = settingsSchema.safeParse(saved);
+    return result.success ? persistentSettings(result.data) : structuredClone(defaults);
+  } catch (error) {
+    if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === 'ENOENT')
+      return structuredClone(defaults);
+    throw error;
+  }
+}
+export async function saveSettings(home: string, next: Settings) {
+  const portable = persistentSettings(next);
+  const target = path.join(home, 'settings.json');
+  const tmp = target + '.tmp';
+  try {
+    await fs.writeFile(tmp, JSON.stringify(portable, null, 2), { mode: 0o600 });
+    await fs.rename(tmp, target);
+  } finally {
+    await fs.rm(tmp, { force: true }).catch(() => {});
   }
 }

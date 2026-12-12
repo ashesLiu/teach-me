@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { Action, Settings, Snapshot } from '../shared/protocol.ts';
 import { defaultHotkeys, hotkeyActions, hotkeyLabels } from '../shared/hotkeys.ts';
-import { PanelIcon } from './PanelIcon.tsx';
+import { X, Palette, Monitor, Keyboard, ShieldCheck, Mic } from 'lucide-react';
+import './settings.css';
 import { useAppearancePreview } from './use-appearance.ts';
 import type { ColorMode } from '../shared/appearance.ts';
 import { useWindowDrag } from './use-window-drag.ts';
@@ -31,6 +32,20 @@ export function SettingsView({
     setBusy(true);
     setError('');
     try {
+      if (
+        !Number.isFinite(draft.autoCollapseSec) ||
+        draft.autoCollapseSec < 0 ||
+        draft.autoCollapseSec > 120
+      )
+        throw new Error('自动收起时间应在 0 到 120 秒之间');
+      if (draft.voice.engine === 'local' && !draft.voice.localCommand.trim())
+        throw new Error('请填写本地识别程序路径');
+      if (
+        draft.voice.engine === 'custom' &&
+        (!URL.canParse(draft.voice.customUrl) ||
+          !['http:', 'https:'].includes(new URL(draft.voice.customUrl).protocol))
+      )
+        throw new Error('请填写完整的 HTTP 或 HTTPS 语音识别地址');
       await perform({ type: 'settings', settings: draft });
       await perform({ type: 'settings-focus', on: false });
     } catch (e) {
@@ -57,7 +72,7 @@ export function SettingsView({
           disabled={busy || recovering}
           onClick={() => run({ type: 'settings-focus', on: false })}
         >
-          <PanelIcon name="close" />
+          <X />
         </button>
       </header>
       <div className="settings-intro">
@@ -73,7 +88,10 @@ export function SettingsView({
       <div className="settings-content">
         <fieldset disabled={busy || recovering}>
           <div className="appearance-setting">
-            <h3>外观</h3>
+            <h3>
+              <Palette />
+              外观
+            </h3>
             <div className="color-modes" role="group" aria-label="颜色模式">
               {(
                 [
@@ -101,135 +119,236 @@ export function SettingsView({
             </div>
             <p className="muted">当前窗口预览，保存后应用到所有窗口。</p>
           </div>
-          <label className="setting-row">
-            <span>用户消息附带截图</span>
-            <input
-              type="checkbox"
-              checked={draft.attachScreenshot}
-              onChange={(e) => setDraft({ ...draft, attachScreenshot: e.target.checked })}
-            />
-          </label>
-          <label className="setting-row">
-            <span>在远程控制／屏幕共享中显示应用</span>
-            <input
-              type="checkbox"
-              checked={draft.showInScreenCapture}
-              onChange={(e) => setDraft({ ...draft, showInScreenCapture: e.target.checked })}
-            />
-          </label>
-          <label className="setting-row">
-            <span>Agent 请求截屏</span>
-            <select
-              value={draft.captureTier}
-              onChange={(e) =>
-                setDraft({ ...draft, captureTier: e.target.value as Settings['captureTier'] })
-              }
-            >
-              <option value="ask">每次询问</option>
-              <option value="lesson">本次教学默认允许</option>
-              <option value="always">始终允许</option>
-            </select>
-          </label>
-          <label className="setting-row">
-            <span>自动收起（秒，0 关闭）</span>
-            <input
-              type="number"
-              min="0"
-              max="120"
-              value={draft.autoCollapseSec}
-              onChange={(e) => setDraft({ ...draft, autoCollapseSec: Number(e.target.value) })}
-            />
-          </label>
-          <label className="setting-row">
-            <span>继续按钮文案</span>
-            <input
-              maxLength={80}
-              value={draft.continueText}
-              onChange={(e) => setDraft({ ...draft, continueText: e.target.value })}
-            />
-          </label>
-          <label className="setting-row">
-            <span>教学屏幕</span>
-            <select
-              value={state.displayId ?? ''}
-              onChange={(e) => run({ type: 'select-display', id: Number(e.target.value) })}
-            >
-              {state.displays.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.label} · {d.width}×{d.height} · {Math.round(d.scaleFactor * 100)}%
+          <section className="setting-group">
+            <h3>
+              <Monitor />
+              教学面板
+            </h3>{' '}
+            <label className="setting-row">
+              <span>自动收起（秒，0 关闭）</span>
+              <input
+                type="number"
+                min="0"
+                max="120"
+                value={draft.autoCollapseSec}
+                onChange={(e) => setDraft({ ...draft, autoCollapseSec: Number(e.target.value) })}
+              />
+            </label>
+            <label className="setting-row">
+              <span>继续按钮文案</span>
+              <input
+                maxLength={80}
+                value={draft.continueText}
+                onChange={(e) => setDraft({ ...draft, continueText: e.target.value })}
+              />
+            </label>
+            <label className="setting-row">
+              <span>教学屏幕</span>
+              <select
+                value={state.displayId ?? ''}
+                onChange={(e) => run({ type: 'select-display', id: Number(e.target.value) })}
+              >
+                {state.displays.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.label} · {d.width}×{d.height} · {Math.round(d.scaleFactor * 100)}%
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="muted">切换教学屏幕立即生效。其他调整在保存后生效。</p>
+          </section>
+          <section className="setting-group">
+            <h3>
+              <ShieldCheck />
+              画面与权限
+            </h3>
+            {state.desktopCapture ? (
+              <>
+                {' '}
+                <label className="setting-row">
+                  <span>用户消息附带截图</span>
+                  <input
+                    type="checkbox"
+                    checked={draft.attachScreenshot}
+                    onChange={(e) => setDraft({ ...draft, attachScreenshot: e.target.checked })}
+                  />
+                </label>
+                <label className="setting-row">
+                  <span>在远程控制／屏幕共享中显示应用</span>
+                  <input
+                    type="checkbox"
+                    checked={draft.showInScreenCapture}
+                    onChange={(e) => setDraft({ ...draft, showInScreenCapture: e.target.checked })}
+                  />
+                </label>
+                <label className="setting-row">
+                  <span>Agent 请求截屏</span>
+                  <select
+                    value={draft.captureTier}
+                    onChange={(e) =>
+                      setDraft({ ...draft, captureTier: e.target.value as Settings['captureTier'] })
+                    }
+                  >
+                    <option value="ask">每次询问</option>
+                    <option value="lesson">本次教学默认允许</option>
+                    <option value="always">始终允许</option>
+                  </select>
+                </label>
+                <p className="muted">截图会包含整个教学屏幕。自动允许时有倒计时，随时可以打断。</p>
+              </>
+            ) : (
+              <p className="muted">
+                当前平台可使用文字、画板和指引工作台。屏幕捕获和窗口焦点恢复需要 Windows。
+              </p>
+            )}
+          </section>
+          <section className="setting-group">
+            <h3>
+              <Keyboard />
+              快捷键
+              <button
+                type="button"
+                onClick={() => setDraft({ ...draft, hotkeys: { ...defaultHotkeys } })}
+              >
+                恢复默认
+              </button>
+            </h3>
+            {hotkeyActions.map((act) => (
+              <label className="setting-row" key={act}>
+                <span>{hotkeyLabels[act]}</span>
+                <input
+                  maxLength={60}
+                  spellCheck={false}
+                  value={draft.hotkeys[act]}
+                  placeholder={defaultHotkeys[act]}
+                  onFocus={(event) => event.currentTarget.select()}
+                  onKeyDown={(e) => {
+                    if (
+                      e.nativeEvent.isComposing ||
+                      e.repeat ||
+                      !(e.ctrlKey || e.altKey || e.metaKey || e.shiftKey)
+                    )
+                      return;
+                    if (['Control', 'Alt', 'Shift', 'Meta', 'Tab'].includes(e.key)) return;
+                    if (
+                      e.ctrlKey &&
+                      !e.altKey &&
+                      !e.shiftKey &&
+                      ['a', 'v', 'x', 'c', 'z'].includes(e.key.toLowerCase())
+                    )
+                      return;
+                    const key =
+                      e.key === ' '
+                        ? 'Space'
+                        : e.key === '+'
+                          ? 'Plus'
+                          : e.key.replace(/^Arrow/, '');
+                    if (key === 'Dead' || key === 'Unidentified') return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const combo = [
+                      e.ctrlKey && 'Control',
+                      e.shiftKey && 'Shift',
+                      e.altKey && 'Alt',
+                      e.metaKey && 'Meta',
+                      key.length === 1 ? key.toUpperCase() : key,
+                    ]
+                      .filter(Boolean)
+                      .join('+');
+                    setDraft({ ...draft, hotkeys: { ...draft.hotkeys, [act]: combo } });
+                  }}
+                  onChange={(e) =>
+                    setDraft({ ...draft, hotkeys: { ...draft.hotkeys, [act]: e.target.value } })
+                  }
+                />
+              </label>
+            ))}
+            <p className="muted">
+              选中后按下组合键，或粘贴 Ctrl+Alt+W
+              等快捷键。若系统拦截按键，请粘贴。冲突时保留原设置。
+            </p>
+          </section>
+          <section className="setting-group">
+            <h3>
+              <Mic />
+              语音
+            </h3>{' '}
+            <label className="setting-row">
+              <span>语音识别</span>
+              <select
+                value={draft.voice.engine}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    voice: {
+                      ...draft.voice,
+                      engine: e.target.value as Settings['voice']['engine'],
+                    },
+                  })
+                }
+              >
+                <option value="system">
+                  {state.desktopCapture ? 'Windows 系统' : '不启用本机识别'}
                 </option>
-              ))}
-            </select>
-          </label>
-          <h3>快捷键</h3>
-          {hotkeyActions.map((act) => (
-            <label className="setting-row" key={act}>
-              <span>{hotkeyLabels[act]}</span>
-              <input
-                maxLength={60}
-                spellCheck={false}
-                value={draft.hotkeys[act]}
-                placeholder={defaultHotkeys[act]}
-                onChange={(e) =>
-                  setDraft({ ...draft, hotkeys: { ...draft.hotkeys, [act]: e.target.value } })
-                }
-              />
+                <option value="local">本地程序</option>
+                <option value="custom">自定义 API</option>
+              </select>
             </label>
-          ))}
-          <p className="muted">
-            格式如
-            Ctrl+Alt+W；需至少一个修饰键和一个主键。保存时应用，被占用或冲突会提示并保留原设置。
-          </p>
-          <label className="setting-row">
-            <span>语音识别</span>
-            <select
-              value={draft.voice.engine}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  voice: { ...draft.voice, engine: e.target.value as Settings['voice']['engine'] },
-                })
-              }
-            >
-              <option value="system">Windows 系统</option>
-              <option value="local">本地程序</option>
-              <option value="custom">自定义 API</option>
-            </select>
-          </label>
-          {draft.voice.engine === 'local' && (
+            {draft.voice.engine === 'local' && (
+              <label className="setting-row">
+                <span>识别程序路径</span>
+                <input
+                  value={draft.voice.localCommand}
+                  onChange={(e) =>
+                    setDraft({ ...draft, voice: { ...draft.voice, localCommand: e.target.value } })
+                  }
+                  placeholder="接收音频路径，输出文字"
+                />
+              </label>
+            )}
+            {draft.voice.engine === 'custom' && (
+              <label className="setting-row">
+                <span>语音 API 地址</span>
+                <input
+                  value={draft.voice.customUrl}
+                  onChange={(e) =>
+                    setDraft({ ...draft, voice: { ...draft.voice, customUrl: e.target.value } })
+                  }
+                  placeholder="HTTP(S) 接口"
+                />
+              </label>
+            )}
+            {draft.voice.engine === 'custom' && (
+              <p className="muted">录音会发送至你指定的服务，请确认该地址可信。</p>
+            )}
             <label className="setting-row">
-              <span>识别程序路径</span>
+              <span>语音发送前可撤回时间</span>
               <input
-                value={draft.voice.localCommand}
+                type="range"
+                min={1000}
+                max={2000}
+                step={100}
+                value={draft.voice.confirmMs}
                 onChange={(e) =>
-                  setDraft({ ...draft, voice: { ...draft.voice, localCommand: e.target.value } })
+                  setDraft({
+                    ...draft,
+                    voice: { ...draft.voice, confirmMs: Number(e.target.value) },
+                  })
                 }
-                placeholder="接收音频路径，输出文字"
               />
+              <output>{(draft.voice.confirmMs / 1000).toFixed(1)} 秒</output>
             </label>
-          )}
-          {draft.voice.engine === 'custom' && (
             <label className="setting-row">
-              <span>语音 API 地址</span>
+              <span>朗读 Agent 回复</span>
               <input
-                value={draft.voice.customUrl}
+                type="checkbox"
+                checked={draft.voice.tts}
                 onChange={(e) =>
-                  setDraft({ ...draft, voice: { ...draft.voice, customUrl: e.target.value } })
+                  setDraft({ ...draft, voice: { ...draft.voice, tts: e.target.checked } })
                 }
-                placeholder="HTTP(S) 接口"
               />
             </label>
-          )}
-          <label className="setting-row">
-            <span>朗读 Agent 回复</span>
-            <input
-              type="checkbox"
-              checked={draft.voice.tts}
-              onChange={(e) =>
-                setDraft({ ...draft, voice: { ...draft.voice, tts: e.target.checked } })
-              }
-            />
-          </label>
+          </section>
           <p className="session-id">会话 {state.session?.id || '尚未开始'}</p>
         </fieldset>
       </div>

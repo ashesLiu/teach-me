@@ -203,3 +203,19 @@ test('cancel aborts only its pending transcription and a retry gets a fresh sign
     await voice.cancel();
   }
 });
+
+test('a focus error cannot delay device release or hide the recognition failure', async () => {
+  const { voice, ports, events } = setup();
+  ports.cancel = async () => {
+    throw new Error('focus failed');
+  };
+  await voice.start();
+  await voice.fail('录音已断开');
+  assert.equal(voice.state.phase, 'idle');
+  assert.equal(voice.state.error, '录音已断开');
+  assert.equal(events.at(-1), 'abort');
+  await voice.start();
+  assert.equal(voice.state.phase, 'recording');
+  await voice.cancel();
+  assert.match(voice.state.error!, /焦点/);
+});

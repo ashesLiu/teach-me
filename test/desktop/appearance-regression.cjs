@@ -12,6 +12,7 @@ module.exports = async ({ panel, settingsWindow, state, act, until, home }) => {
   const overlayJs = (code) => overlay.webContents.executeJavaScript(code);
   await act({ type: 'settings-focus', on: true });
   const dragId = require('node:crypto').randomUUID();
+  await until(() => settingsWindow.isVisible() && settingsWindow.isFocused());
   const originalBounds = settingsWindow.getBounds();
   const originalContent = settingsWindow.getContentSize();
   const drag = (phase, dx = 0, dy = 0) =>
@@ -23,6 +24,12 @@ module.exports = async ({ panel, settingsWindow, state, act, until, home }) => {
   await drag('start');
   for (let i = 1; i <= 6; i++) await drag('move', i * 10, i * 5);
   await drag('end', 60, 30);
+  // Window managers can acknowledge the requested position after the IPC round trip.
+  await until(
+    () =>
+      Math.abs(settingsWindow.getBounds().x - originalBounds.x - 60) <= 1 &&
+      Math.abs(settingsWindow.getBounds().y - originalBounds.y - 30) <= 1,
+  );
   assert.ok(
     settingsWindow.getContentSize().every((n, i) => Math.abs(n - originalContent[i]) <= 1),
     'client size remains stable within one fractional-DPI rounding unit',
@@ -57,23 +64,27 @@ module.exports = async ({ panel, settingsWindow, state, act, until, home }) => {
     '({drag:getComputedStyle(document.querySelector(".settings-header")).cursor,close:getComputedStyle(document.querySelector(".settings-close")).cursor})',
   );
   assert.deepEqual(header, { drag: 'grab', close: 'pointer' });
-  await fs.writeFile(
-    path.join(home, 'settings-light.png'),
-    (await settingsWindow.capturePage()).toPNG(),
-  );
+  const captureTheme = async (mode) => {
+    const rendered = await until(async () => {
+      const image = await settingsWindow.capturePage();
+      const pixel = image.crop({ x: 12, y: 12, width: 1, height: 1 }).toBitmap();
+      if (pixel.length < 4) return false;
+      const bright = pixel[0] + pixel[1] + pixel[2];
+      return (mode === 'light' ? bright > 620 : bright < 180) && image;
+    });
+    await fs.writeFile(path.join(home, `settings-${mode}.png`), rendered.toPNG());
+  };
+  await captureTheme('light');
   await settingsJs('document.querySelector(".settings-close").click()');
   await until(() => !settingsWindow.isVisible());
   assert.equal((await state()).settings.appearance.mode, 'dark');
   await act({ type: 'settings-focus', on: true });
   await until(() => settingsJs('document.documentElement.dataset.colorScheme==="dark"'));
-  await fs.writeFile(
-    path.join(home, 'settings-dark.png'),
-    (await settingsWindow.capturePage()).toPNG(),
-  );
+  await captureTheme('dark');
   await settingsJs('document.querySelector("[data-color-mode=light]").click()');
   const savedWrite = fs.writeFile;
   fs.writeFile = async (file, ...args) => {
-    if (file === path.join(home, 'settings.json')) throw new Error('合成主题保存失败');
+    if (file === path.join(home, 'settings.json.tmp')) throw new Error('合成主题保存失败');
     return savedWrite(file, ...args);
   };
   try {

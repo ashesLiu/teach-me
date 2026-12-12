@@ -98,6 +98,11 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('copy-connect') }),
   z.object({ type: z.literal('open-studio') }),
   z.object({
+    type: z.literal('copy-lesson'),
+    sessionId: z.string().uuid(),
+    messageId: z.number().int().positive().optional(),
+  }),
+  z.object({
     type: z.literal('submit'),
     turnId: z.string(),
     text: z.string().trim().min(1).max(16000),

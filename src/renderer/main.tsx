@@ -1,9 +1,9 @@
+import './styles.css';
 import { StrictMode, lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Panel } from './Panel.tsx';
 import { Overlay } from './Overlay.tsx';
 import { SettingsWindow } from './SettingsWindow.tsx';
-import './styles.css';
 const Studio = lazy(() => import('./studio/Studio.tsx'));
 const mode = window.companion ? new URLSearchParams(location.search).get('mode') : 'studio';
 if (mode === 'studio') document.title = '指引工作台 · Teach me, Agent';

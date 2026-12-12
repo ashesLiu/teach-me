@@ -15,6 +15,7 @@ test('real CLI, localhost API and Session complete approval, delivery, append an
   const lesson: Lesson = new Lesson(
     {
       version: '2.0.0',
+      desktopCapture: false,
       frames: { index, capture: async () => assert.fail(), zoom: async () => assert.fail() },
       displays: () => [-1],
       currentDisplay: () => -1,
@@ -57,6 +58,8 @@ test('real CLI, localhost API and Session complete approval, delivery, append an
   assert.deepEqual(result, { id: active.id });
   assert.deepEqual(await run('attach', '--session', result.id), { id: active.id });
   assert.equal((await run('status')).session.id, active.id);
+  assert.equal((await run('doctor')).connected, true);
+  assert.equal((await run('doctor')).desktopCapture, false);
   await run('say', 'Take');
   await run('say', ' a look', '--append');
   assert.equal(active.messages[0].text, 'Take a look');

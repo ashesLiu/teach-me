@@ -1,11 +1,21 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { canContinue, hasBoard, hasGuides } from '../shared/protocol.ts';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowUpRight,
+  ChevronUp,
+  ChevronDown,
+  GripVertical,
+  Minus,
+  Settings,
+  SquarePen,
+  X,
+} from 'lucide-react';
+import { canContinue } from '../shared/protocol.ts';
 import { useHost } from './use-host.ts';
-import { useMicrophone } from './use-microphone.ts';
-import { PanelIcon } from './PanelIcon.tsx';
-import { useThreadScroll } from './use-thread-scroll.ts';
+import { useWindowDrag } from './use-window-drag.ts';
 import { usePanelMotion } from './use-panel-motion.ts';
-const bridge = window.companion;
+import { Composer } from './Composer.tsx';
+import { Conversation } from './Conversation.tsx';
+import './panel.css';
 const phaseLabels = {
   offline: 'Agent 连接待确认，消息会保留',
   ready: '轮到你了',
@@ -16,48 +26,15 @@ const phaseLabels = {
 
 export function Panel() {
   const { state, failure, perform, act } = useHost();
-  useMicrophone(state, act);
   const [draft, setDraft] = useState('');
-  const draftVersion = useRef(0);
-  const [attach, setAttach] = useState(true);
   const [showTools, setShowTools] = useState(false);
-  const [sending, setSending] = useState(false);
+  const drag = useWindowDrag('panel-drag', act);
+  const spoken = useRef({ key: '', text: '' });
   const [reducedMotion, setReducedMotion] = useState(
     () => matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  const activeTurn = useRef(state?.input.turnId);
-  useLayoutEffect(() => {
-    activeTurn.current = state?.input.turnId;
-  }, [state?.input.turnId]);
   const panelRef = useRef<HTMLElement>(null);
   const motion = usePanelMotion(state, panelRef, act);
-  const thread = useThreadScroll(
-    state?.messages || [],
-    state?.session?.id,
-    !!state && !state.collapsed && !state.panelAnimating,
-  );
-  const [copiedConnection, setCopiedConnection] = useState(false);
-  const preparing = useRef(false);
-  const pointer = useRef<{ timer: ReturnType<typeof setTimeout> | null; held: boolean }>({
-    timer: null,
-    held: false,
-  });
-  const spoken = useRef<number | null>(null);
-  const dragging = useRef<{
-    pointer: number;
-    id: string;
-    x: number;
-    y: number;
-    dx: number;
-    dy: number;
-  } | null>(null);
-  const endDrag = () => {
-    const drag = dragging.current;
-    if (!drag) return;
-    dragging.current = null;
-    act({ type: 'panel-drag', phase: 'end', dragId: drag.id, dx: drag.dx, dy: drag.dy });
-  };
   useEffect(() => {
     const media = matchMedia('(prefers-reduced-motion: reduce)');
     const update = () => setReducedMotion(media.matches);
@@ -65,70 +42,44 @@ export function Panel() {
     return () => media.removeEventListener('change', update);
   }, []);
   useEffect(() => {
-    act({ type: 'panel-context', hasDraft: !!draft, toolsOpen: showTools, reducedMotion });
-  }, [!!draft, showTools, reducedMotion, act]);
+    if (state)
+      act({ type: 'panel-context', hasDraft: !!draft, toolsOpen: showTools, reducedMotion });
+  }, [!!state, !!draft, showTools, reducedMotion, act]);
+
   useEffect(() => {
     const last = state?.messages.findLast((m) => m.role === 'agent');
-    if (!last || last.id === spoken.current) return;
-    spoken.current = last.id;
-    if (state?.settings.voice.tts && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(new SpeechSynthesisUtterance(last.text));
+    const key = `${state?.session?.id}/${last?.id}`;
+    const tts = state?.settings.voice.tts;
+    if (!tts || !last || state?.session?.phase === 'ended') {
+      window.speechSynthesis?.cancel();
+      spoken.current = { key, text: last?.text || '' };
+      return;
     }
-  }, [state?.messages, state?.settings.voice.tts]);
-  useEffect(
-    () => () => {
-      if (pointer.current.timer) clearTimeout(pointer.current.timer);
-    },
-    [],
-  );
-  useLayoutEffect(() => {
-    const input = inputRef.current;
-    if (!input) return;
-    input.style.height = 'auto';
-    input.style.height = Math.min(input.scrollHeight, 120) + 'px';
-  }, [draft, state?.panelMode, state?.panelAnimating]);
+    const old = spoken.current;
+    const text =
+      old.key === key && last.text.startsWith(old.text)
+        ? last.text.slice(old.text.length)
+        : last.text;
+    spoken.current = { key, text: last.text };
+    if (!text || !window.speechSynthesis) return;
+    if (old.key !== key) window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  }, [state?.messages, state?.settings.voice.tts, state?.session?.id, state?.session?.phase]);
   useEffect(() => {
-    if (!state?.collapsed) setShowTools(false);
-  }, [state?.collapsed]);
-  useEffect(() => {
-    if (state?.panelMode === 'mini') {
-      setShowTools(false);
-    }
+    if (state?.panelMode !== 'compose') setShowTools(false);
   }, [state?.panelMode]);
   useEffect(() => {
-    if (
-      state?.input.phase === 'editing' &&
-      state.voice.phase === 'idle' &&
-      !state.settingsOpen &&
-      state.panelMode !== 'mini' &&
-      !state.panelAnimating
-    )
-      inputRef.current?.focus();
-  }, [
-    state?.input.phase,
-    state?.input.turnId,
-    state?.voice.phase,
-    state?.panelMode,
-    state?.panelAnimating,
-    state?.settingsOpen,
-  ]);
-  useEffect(() => {
     const el = panelRef.current;
-    if (!el || !bridge) return;
+    if (!el || !state) return;
     let frame = 0;
     const report = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() =>
         act({
           type: 'resize',
-          layoutVersion: state!.panelLayoutVersion,
+          layoutVersion: state.panelLayoutVersion,
           height: Math.ceil(el.getBoundingClientRect().height) + 2,
-          mode: el.classList.contains('mode-mini')
-            ? 'mini'
-            : el.classList.contains('collapsed')
-              ? 'compose'
-              : 'conversation',
+          mode: state.panelMode,
         }),
       );
     };
@@ -140,64 +91,20 @@ export function Panel() {
       cancelAnimationFrame(frame);
     };
   }, [!!state, state?.panelMode, state?.panelLayoutVersion, act]);
-  const prepare = async () => {
+
+  const prepare = (textOnly = false) => {
     if (
-      state?.recovery.active ||
-      preparing.current ||
-      state?.input.phase === 'preparing' ||
-      state?.input.phase === 'submitting'
+      !state ||
+      state.recovery.active ||
+      state.voice.phase !== 'idle' ||
+      ['preparing', 'submitting'].includes(state.input.phase)
     )
       return;
-    preparing.current = true;
-    try {
-      await perform({ type: 'prepare' });
-    } catch {
-    } finally {
-      preparing.current = false;
-    }
+    act({ type: 'prepare', textOnly });
   };
-  const submit = async () => {
-    if (state?.recovery.active || !state?.input.turnId || !draft.trim() || sending) return;
-    const submittedVersion = draftVersion.current;
-    const submittedTurn = state.input.turnId;
-    setSending(true);
-    try {
-      await perform({
-        type: 'submit',
-        turnId: state.input.turnId,
-        text: draft.trim(),
-        attachBoard: attach && hasBoard(state),
-      });
-      // A late completion owns only the draft it submitted, never a newer edit.
-      if (draftVersion.current === submittedVersion) {
-        setDraft('');
-        if (!activeTurn.current || activeTurn.current === submittedTurn) inputRef.current?.blur();
-      }
-    } catch {
-    } finally {
-      setSending(false);
-    }
-  };
-  const openSettings = async () => {
-    if (state?.recovery.active) return;
-    try {
-      await perform({ type: 'settings-focus', on: true });
-    } catch {}
-  };
-  if (!bridge)
-    return (
-      <div className="browser-notice">
-        <h1>Teach me, Agent</h1>
-        <p>
-          这是桌面应用，请运行 <code>npm run app</code>。
-        </p>
-        <p>浏览器入口未连接截图、焦点或 Agent，不会模拟这些功能。</p>
-      </div>
-    );
   if (!state) return <p className="loading">{failure || '正在连接桌面…'}</p>;
   const active = !!state.session && state.session.phase !== 'ended';
   const recovering = state.recovery.active;
-  const last = state.messages.findLast((m) => m.role === 'agent')?.text;
   const voiceLabels = {
     idle: '',
     starting: '正在准备语音…',
@@ -205,14 +112,23 @@ export function Panel() {
     transcribing: '正在识别…',
     review: '即将发送，可撤回',
   };
-  const title = state.recovery.status
-    ? state.recovery.status
-    : state.voice.phase !== 'idle'
-      ? state.voice.text || voiceLabels[state.voice.phase]
-      : state.session?.phase === 'ended' || state.session?.phase === 'offline'
-        ? phaseLabels[state.session.phase]
-        : last || (state.session ? phaseLabels[state.session.phase] : '尚未连接 Agent');
-  const editable = state.input.phase === 'editing' && state.voice.phase === 'idle';
+
+  const title =
+    state.recovery.status ||
+    (state.voice.phase !== 'idle'
+      ? voiceLabels[state.voice.phase]
+      : state.connection
+        ? '待确认连接'
+        : state.capture
+          ? '截屏申请'
+          : state.input.phase === 'preparing'
+            ? '正在准备画面…'
+            : state.input.phase === 'submitting'
+              ? '正在发送…'
+              : state.session
+                ? phaseLabels[state.session.phase]
+                : 'Teach me, Agent');
+  const issue = state.voice.error || state.input.error || failure || state.error;
   const mini = state.panelMode === 'mini';
   return (
     <>
@@ -229,44 +145,9 @@ export function Panel() {
         onMouseEnter={() => act({ type: 'hover', on: true })}
         onMouseLeave={() => act({ type: 'hover', on: false })}
       >
-        <header
-          className="header"
-          title="拖动此处移动面板"
-          onPointerDown={(e) => {
-            if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
-            e.preventDefault();
-            const id = crypto.randomUUID();
-            dragging.current = {
-              pointer: e.pointerId,
-              id,
-              x: e.screenX,
-              y: e.screenY,
-              dx: 0,
-              dy: 0,
-            };
-            e.currentTarget.setPointerCapture(e.pointerId);
-            act({ type: 'panel-drag', phase: 'start', dragId: id, dx: 0, dy: 0 });
-          }}
-          onPointerMove={(e) => {
-            const drag = dragging.current;
-            if (!drag || drag.pointer !== e.pointerId) return;
-            drag.dx = e.screenX - drag.x;
-            drag.dy = e.screenY - drag.y;
-            act({ type: 'panel-drag', phase: 'move', dragId: drag.id, dx: drag.dx, dy: drag.dy });
-          }}
-          onPointerUp={(e) => {
-            const drag = dragging.current;
-            if (!drag || drag.pointer !== e.pointerId) return;
-            drag.dx = e.screenX - drag.x;
-            drag.dy = e.screenY - drag.y;
-            endDrag();
-            e.currentTarget.releasePointerCapture(e.pointerId);
-          }}
-          onLostPointerCapture={endDrag}
-          onPointerCancel={endDrag}
-        >
+        <header className="header" title="拖动此处移动面板" {...drag}>
           <span className={`drag-grip ${state.unreadReply ? 'has-unread' : ''}`} aria-hidden="true">
-            ⠿
+            <GripVertical size={16} />
           </span>
           <button
             className="mini-write icon"
@@ -280,9 +161,9 @@ export function Panel() {
                   ? `继续草稿（${state.settings.hotkeys.input}）`
                   : `开始输入（${state.settings.hotkeys.input}）`
             }
-            onClick={prepare}
+            onClick={() => prepare()}
           >
-            <PanelIcon name="compose" />
+            <SquarePen />
           </button>
           <span
             className={`dot ${state.session?.phase || 'offline'}`}
@@ -295,9 +176,9 @@ export function Panel() {
               title="设置"
               aria-label="设置"
               disabled={recovering}
-              onClick={openSettings}
+              onClick={() => act({ type: 'settings-focus', on: true })}
             >
-              ⚙
+              <Settings />
             </button>
           )}
           <button
@@ -308,7 +189,7 @@ export function Panel() {
             disabled={recovering}
             onClick={() => act({ type: 'toggle-expanded' })}
           >
-            <PanelIcon name={state.collapsed ? 'expand' : 'collapse'} />
+            {state.collapsed ? <ChevronUp /> : <ChevronDown />}
           </button>
           <button
             className="icon minimize-toggle"
@@ -317,7 +198,7 @@ export function Panel() {
             disabled={recovering}
             onClick={() => act({ type: 'panel-mode', mode: 'mini' })}
           >
-            <PanelIcon name="minimize" />
+            <Minus />
           </button>
           <button
             className="icon"
@@ -329,7 +210,7 @@ export function Panel() {
               act({ type: active ? 'end' : 'quit' });
             }}
           >
-            <PanelIcon name="close" />
+            <X />
           </button>
         </header>
         {(state.recovery.status || state.recovery.hotkeyTip || state.recovery.voiceTip) && (
@@ -351,321 +232,56 @@ export function Panel() {
             )}
           </div>
         )}
-        <div className="panel-details" hidden={state.collapsed}>
-          {state.selectingDisplay && (
-            <div className="request">
-              <b>选择这次教学的屏幕</b>
-              <div className="display-list">
-                {state.displays.map((d) => (
-                  <button key={d.id} onClick={() => act({ type: 'select-display', id: d.id })}>
-                    {d.label} · {d.width}×{d.height} · {Math.round(d.scaleFactor * 100)}%
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          {state.connection && (
-            <div className="request">
-              <b>Agent 请求{state.connection.kind === 'attach' ? '加入' : '开始'}教学</b>
-              <p>{state.connection.topic || '没有提供主题'}</p>
-              <div className="row">
-                <button onClick={() => act({ type: 'connection-decision', allow: false })}>
-                  拒绝
-                </button>
-                <button
-                  className="primary"
-                  onClick={() => act({ type: 'connection-decision', allow: true })}
-                >
-                  允许连接
-                </button>
-              </div>
-            </div>
-          )}
-          {state.capture && (
-            <div className="request">
-              <b>
-                {state.capture.phase === 'countdown' ? '即将截屏，可打断' : 'Agent 想看一眼屏幕'}
-              </b>
-              <div className="row">
-                {state.capture.phase === 'countdown' ? (
-                  <button
-                    onClick={() =>
-                      act({
-                        type: 'capture-decision',
-                        requestId: state.capture!.requestId,
-                        decision: 'interrupt',
-                      })
-                    }
-                  >
-                    打断
-                  </button>
-                ) : (
-                  <>
-                    <button
-                      onClick={() =>
-                        act({
-                          type: 'capture-decision',
-                          requestId: state.capture!.requestId,
-                          decision: 'deny',
-                        })
-                      }
-                    >
-                      拒绝
-                    </button>
-                    <button
-                      className="primary"
-                      onClick={() =>
-                        act({
-                          type: 'capture-decision',
-                          requestId: state.capture!.requestId,
-                          decision: 'allow',
-                        })
-                      }
-                    >
-                      允许截屏
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
-          <div className="thread-pane">
-            <div className="thread" ref={thread.ref} onScroll={thread.onScroll} aria-live="polite">
-              {(!state.messages.length || !active) && (
-                <div className="empty">
-                  <span>TEACH ME, AGENT</span>
-                  <h1>{active ? '你操作，它来指路。' : '先连接你的 Agent'}</h1>
-                  <p>
-                    {active
-                      ? '教学已连接，在下面问一句即可。'
-                      : '把连接说明粘贴给你正在使用的 Agent。连接后，就能在这里提问；也可以先打开画板。'}
-                  </p>
-                  {!active && (
-                    <button
-                      className="connect-help"
-                      onClick={async () => {
-                        try {
-                          await perform({ type: 'copy-connect' });
-                          setCopiedConnection(true);
-                        } catch {}
-                      }}
-                    >
-                      {copiedConnection ? '已复制连接说明' : '复制连接说明'}
-                    </button>
-                  )}
-                </div>
-              )}
-              {state.messages.map((m) => (
-                <div className={`message ${m.role}`} key={m.id}>
-                  <p>{m.text}</p>
-                  {m.attachmentCount > 0 && <small>已附 {m.attachmentCount} 张画面</small>}
-                </div>
-              ))}
-            </div>
-            {thread.pending > 0 && (
-              <button className="new-messages" onClick={thread.jump}>
-                有 {thread.pending} 条新回复 ↓
-              </button>
-            )}
-          </div>
-        </div>
-        {(failure || state.error || state.input.error || state.voice.error) && (
+
+        <Conversation state={state} act={act} perform={perform} />
+        {issue && (
           <p className="error" role="alert">
-            {failure || state.voice.error || state.input.error || state.error}
+            {issue}
           </p>
         )}
-        {state.voice.phase === 'review' && (
-          <div className="voice-review">
-            <span>{state.voice.text}</span>
-            <button onClick={() => act({ type: 'voice-cancel' })}>撤回</button>
+        {!recovering && state.input.phase === 'failed' && (
+          <div className="error-actions row">
+            <button onClick={() => act({ type: 'cancel' })}>取消</button>
+            <button onClick={() => prepare()}>重试</button>
+            {state.desktopCapture && (
+              <button className="primary" onClick={() => prepare(true)}>
+                仅发文字
+              </button>
+            )}
           </div>
         )}
-        {!recovering && !state.collapsed && canContinue(state, draft) && (
-          <button className="offer" onClick={() => act({ type: 'continue' })}>
-            {state.settings.continueText} ↗
-          </button>
+        {state.voice.phase !== 'idle' && (
+          <div className="voice-review" role="status">
+            <span>{state.voice.text || voiceLabels[state.voice.phase]}</span>
+            <button disabled={recovering} onClick={() => act({ type: 'voice-cancel' })}>
+              {state.voice.phase === 'review' ? '撤回' : '取消'}
+            </button>
+          </div>
         )}
-        <form
-          className="composer"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit();
-          }}
-        >
-          <textarea
-            hidden={mini}
-            ref={inputRef}
-            // Keep space for the header, tools and a scrollable approval in short work areas.
-            style={{ maxHeight: Math.max(25, Math.min(120, state.panelHeightLimit - 200)) }}
-            aria-label="给 Agent 的消息"
-            rows={1}
-            readOnly={!editable}
-            value={draft}
-            placeholder={
-              state.input.phase === 'preparing'
-                ? '正在准备画面…'
-                : !active
-                  ? '连接 Agent 后就能发送消息'
-                  : state.collapsed
-                    ? '问一句…'
-                    : '说一句…  Enter 发送，Shift+Enter 换行'
-            }
-            title="Enter 发送，Shift+Enter 换行"
-            onPointerDown={(e) => {
-              if (recovering) return;
-              if (!editable) {
-                e.preventDefault();
-                prepare();
-              }
-            }}
-            onFocus={() => {
-              if (recovering) return;
-              if (['idle', 'failed'].includes(state.input.phase) && state.voice.phase === 'idle')
-                prepare();
-            }}
-            onChange={(e) => {
-              draftVersion.current++;
-              setDraft(e.target.value);
-            }}
-            onKeyDown={(e) => {
-              if (recovering) {
-                e.preventDefault();
-                return;
-              }
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                submit();
-              }
-              if (e.key === 'Escape') {
-                e.preventDefault();
-                act({ type: 'cancel' });
-                inputRef.current?.blur();
-              }
-            }}
-          />
-          <div className="tools">
+        {!recovering &&
+          !state.collapsed &&
+          !state.connection &&
+          !state.capture &&
+          canContinue(state, draft) && (
             <button
-              type="button"
-              className="tool-icon"
-              title={`按住说话，点一下打字（${state.settings.hotkeys.input}）`}
-              aria-label="按住说话，点一下打字"
-              disabled={
-                recovering ||
-                !active ||
-                !!draft.trim() ||
-                !['idle', 'editing'].includes(state.input.phase)
-              }
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.currentTarget.setPointerCapture(e.pointerId);
-                pointer.current.held = false;
-                pointer.current.timer = setTimeout(() => {
-                  pointer.current.timer = null;
-                  pointer.current.held = true;
-                  act({ type: 'voice-start' });
-                }, 280);
-              }}
-              onPointerUp={() => {
-                if (pointer.current.timer) {
-                  clearTimeout(pointer.current.timer);
-                  pointer.current.timer = null;
-                  prepare();
-                } else if (pointer.current.held) {
-                  pointer.current.held = false;
-                  act({ type: 'voice-stop' });
-                }
-              }}
-              onPointerCancel={() => {
-                if (pointer.current.timer) clearTimeout(pointer.current.timer);
-                pointer.current.timer = null;
-                pointer.current.held = false;
-                act({ type: 'voice-cancel' });
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  prepare();
-                }
-              }}
+              className="offer"
+              title={state.settings.hotkeys.continue}
+              onClick={() => act({ type: 'continue' })}
             >
-              <PanelIcon name={mini ? 'wave' : 'mic'} />
-              <span className="tool-label">
-                {state.voice.phase === 'recording' ? '在听…' : '麦克风'}
-              </span>
+              {state.settings.continueText}
+              <ArrowUpRight />
             </button>
-            <button
-              type="button"
-              className="tool-icon"
-              aria-label="画板"
-              aria-pressed={state.editing}
-              disabled={recovering}
-              title={`打开你的画板：图形、文字、自由画、橡皮与撤销（${state.settings.hotkeys.board} 开关画板）`}
-              onClick={() => {
-                if (recovering) return;
-                act({ type: 'edit', on: !state.editing });
-              }}
-            >
-              <PanelIcon name="board" />
-              <span className="tool-label">{state.editing ? '正在画' : '画板'}</span>
-            </button>
-            {state.collapsed && (
-              <button
-                type="button"
-                className="tool-icon"
-                aria-label="更多工具"
-                title="附件、清理与设置"
-                aria-expanded={showTools}
-                onClick={() => setShowTools(!showTools)}
-              >
-                <PanelIcon name="more" />
-              </button>
-            )}
-            <button
-              className="send"
-              type="submit"
-              disabled={recovering || !editable || !draft.trim() || sending}
-              title="发送（Enter）"
-              aria-label="发送"
-            >
-              <PanelIcon name="send" />
-            </button>
-          </div>
-          <div className="aux-tools" hidden={mini || (state.collapsed && !showTools)}>
-            <label className="attach">
-              <input
-                type="checkbox"
-                checked={attach && hasBoard(state)}
-                disabled={!hasBoard(state)}
-                onChange={(e) => setAttach(e.target.checked)}
-              />
-              附画板
-            </label>
-            {state.userBoard.count > 0 && (
-              <button type="button" onClick={() => act({ type: 'clear', layer: 'user' })}>
-                清笔迹
-              </button>
-            )}
-            {hasGuides(state) && (
-              <button type="button" onClick={() => act({ type: 'clear', layer: 'agent' })}>
-                清指引
-              </button>
-            )}
-            {(hasGuides(state) || state.guidesHidden) && (
-              <button
-                type="button"
-                title={`指引显隐（${state.settings.hotkeys.guides}）`}
-                onClick={() => act({ type: 'toggle-guides' })}
-              >
-                {state.guidesHidden ? '显示指引' : '隐藏指引'}
-              </button>
-            )}
-            {state.collapsed && (
-              <button type="button" onClick={openSettings}>
-                设置
-              </button>
-            )}
-          </div>
-        </form>
+          )}
+        <Composer
+          state={state}
+          act={act}
+          perform={perform}
+          prepare={() => prepare()}
+          draft={draft}
+          setDraft={setDraft}
+          tools={showTools}
+          setTools={setShowTools}
+        />
       </section>
     </>
   );

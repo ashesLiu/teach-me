@@ -16,8 +16,12 @@ export function useMicrophone(state: Snapshot | null, act: (action: Action) => v
     const stopTracks = () => {
       stream?.getTracks().forEach((track) => track.stop());
     };
-    navigator.mediaDevices
-      .getUserMedia({ audio: true })
+    const report = (error: string) => {
+      stopTracks();
+      if (current.current?.voice.id === id) act({ type: 'voice-error', id, error });
+    };
+    Promise.resolve()
+      .then(() => navigator.mediaDevices.getUserMedia({ audio: true }))
       .then((value) => {
         stream = value;
         if (disposed) {
@@ -25,6 +29,12 @@ export function useMicrophone(state: Snapshot | null, act: (action: Action) => v
           return;
         }
         recorder = new MediaRecorder(stream);
+        recorder.onerror = () => report('录音失败，请检查麦克风后重试');
+        for (const track of stream.getAudioTracks()) {
+          track.onended = () => {
+            if (!disposed) report('麦克风已断开，请重新连接后重试');
+          };
+        }
         recorder.ondataavailable = (event) => {
           if (event.data.size) chunks.push(event.data);
         };
@@ -34,6 +44,9 @@ export function useMicrophone(state: Snapshot | null, act: (action: Action) => v
               return;
             const blob = new Blob(chunks, { type: recorder?.mimeType || 'audio/webm' });
             const data = new Uint8Array(await blob.arrayBuffer());
+            if (current.current?.voice.id !== id || current.current.voice.phase !== 'transcribing')
+              return;
+            if (!data.byteLength) throw new Error('未收到录音，请按住再说话');
             if (data.byteLength > 8 * 1024 * 1024) throw new Error('录音过长，请缩短后重试');
             act({ type: 'voice-audio', id, mime: blob.type, data });
           } catch (e) {
@@ -50,8 +63,15 @@ export function useMicrophone(state: Snapshot | null, act: (action: Action) => v
       });
     return () => {
       disposed = true;
-      if (recorder && recorder.state !== 'inactive') recorder.stop();
-      else stopTracks();
+      try {
+        if (recorder && recorder.state !== 'inactive') recorder.stop();
+        else if (!recorder && current.current?.voice.phase === 'transcribing')
+          report('麦克风还未就绪，请按住再说话');
+      } catch {
+        report('无法完成录音，请重试');
+      } finally {
+        stopTracks();
+      }
     };
   }, [recording, id, engine, act]);
 }

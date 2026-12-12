@@ -93,15 +93,22 @@ export class VoiceController {
     this.ports.changed();
   }
   async cancel() {
-    ++this.generation;
+    const generation = ++this.generation;
     this.transcription?.abort(new Error('录音已取消'));
     this.transcription = null;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     this.ports.abort();
     this.state = { id: null, phase: 'idle', text: '', error: null };
-    await this.ports.cancel();
     this.ports.changed();
+    try {
+      await this.ports.cancel();
+    } catch {
+      if (generation === this.generation) {
+        this.state = { ...this.state, error: '录音已取消，但未能恢复原窗口焦点。' };
+        this.ports.changed();
+      }
+    }
   }
   async fail(message: string) {
     const generation = this.generation + 1;

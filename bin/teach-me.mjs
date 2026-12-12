@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import os from 'node:os';
+import { profileDirectory } from '../src/host/profile.ts';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -12,9 +12,7 @@ import { installSkill, skillDestination, skillStatus } from './skill.mjs';
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const home =
-  process.env.TEACH_ME_AGENT_HOME ||
-  path.join(process.env.APPDATA || path.join(os.homedir(), '.config'), 'teach-me-agent-v2');
+const home = profileDirectory();
 let parsed;
 try {
   parsed = parseCommand(process.argv.slice(2));
@@ -100,8 +98,7 @@ try {
     const running = await alive();
     const version = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')).version;
     const status = running ? await call('status', {}, 1500) : null;
-    const connected =
-      !!status?.session && status.session.phase !== 'ended' && status.session.id === driver?.id;
+    const connected = status?.connected === true;
     out({
       version,
       node: process.versions.node,
@@ -109,7 +106,7 @@ try {
       built,
       running,
       connected,
-      desktopCapture: process.platform === 'win32',
+      desktopCapture: status?.desktopCapture ?? process.platform === 'win32',
       appVersion: status?.version ?? null,
       next: !built
         ? 'npm run build'

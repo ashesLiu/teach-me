@@ -40,6 +40,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --deny-warnings src bin scripts test vite.config.ts",
     "start": "node scripts/launch.mjs",
+    "test:desktop": "node scripts/test-desktop.mjs",
     "test:studio": "node scripts/test-studio.mjs"
   },
   "dependencies": {

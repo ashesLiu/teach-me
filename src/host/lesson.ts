@@ -17,6 +17,7 @@ const zoomRect = z.tuple([
 
 interface Ports {
   version: string;
+  desktopCapture: boolean;
   frames: Pick<Frames, 'index' | 'capture' | 'zoom'>;
   currentDisplay: () => number;
   displays: () => number[];
@@ -116,6 +117,8 @@ export class Lesson {
         session: this.summary,
         displayId: p.currentDisplay(),
         version: p.version,
+        desktopCapture: p.desktopCapture,
+        connected: !!this.current && this.current.phase !== 'ended' && token === this.current.token,
         pending: this.current?.pendingCount ?? 0,
         shots: this.current && token === this.current.token ? p.frames.index.recent() : [],
       };
