@@ -42,7 +42,7 @@ function cli(name, ...args) {
       resolve({ code, stdout, stderr });
     });
   });
-  return { child, done };
+  return { child, done, name };
 }
 async function kill(client) {
   assert.equal(client.child.exitCode, null, 'CLI must still be pending before interruption');
@@ -106,7 +106,8 @@ async function run() {
   const approved = async (client) => {
     const result = await client.done;
     assert.equal(result.code, 0, 'approved CLI must complete successfully');
-    const driver = JSON.parse(result.stdout);
+    const driver = JSON.parse(await fs.readFile(driverPath(client.name), 'utf8'));
+    assert.deepEqual(JSON.parse(result.stdout), { id: driver.id });
     assert.ok(typeof driver.id === 'string' && typeof driver.token === 'string');
     return driver;
   };

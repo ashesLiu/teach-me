@@ -59,3 +59,12 @@ test('settings schema migrates pre-hotkey files and rejects invalid hotkeys', ()
   assert.equal(invalid.success, false);
   assert.match(invalid.error.issues[0].message, /修饰键/);
 });
+
+test('physical key aliases and modifier permutations conflict across actions', () => {
+  for (const [input, board] of [
+    ['alt+ctrl+J', 'ctrl+alt+j'],
+    ['Ctrl+Enter', 'Ctrl+Return'],
+  ])
+    assert.equal(hotkeysSchema.safeParse({ ...defaultHotkeys, input, board }).success, false);
+  assert.throws(() => normalizeAccelerator('Ctrl+constructor'));
+});

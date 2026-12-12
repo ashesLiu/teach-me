@@ -1,3 +1,4 @@
+const launchSecret = process.env.TMA_LAUNCH_SECRET;
 // Interactive native acceptance fixture. Covers the teaching display with a
 // synthetic background before the operator triggers the real global shortcut.
 const { app, BrowserWindow, screen, nativeImage } = require('electron');
@@ -56,7 +57,7 @@ async function run() {
     body: JSON.stringify({
       displayId: display.id,
       topic: '原生快捷键验证',
-      launchSecret: process.env.TMA_LAUNCH_SECRET,
+      launchSecret,
     }),
   });
   const driver = await response.json();
@@ -122,12 +123,24 @@ async function run() {
     await pause(100);
   }
   assert.equal(editing.input.phase, 'editing');
+  assert.equal(editing.screenshotAvailable, true);
+  assert.deepEqual((await cli('status')).shots, [], 'draft frame must stay private');
+  const bounds = panel.getBounds();
+  assert.equal(hides, 0);
+  assert.equal(panel.isVisible(), true);
+  assert.equal(panel.isFocused(), true);
+  await report({
+    stage: 'editing',
+    hides,
+    panelFocused: panel.isFocused(),
+  });
+  const message = await waiting;
+  assert.equal(message.messages[0].text, '原生快捷键收发测试');
   const status = await cli('status');
   const shot = status.shots.at(-1);
   assert.ok(shot, 'real global shortcut captured a frame');
   const image = nativeImage.createFromPath(shot.path);
   const size = image.getSize();
-  const bounds = panel.getBounds();
   const bitmap = image.toBitmap();
   // The desktop automation tool draws a cursor halo. Sample the whole panel
   // interior so that a halo at its center cannot invalidate the background check.
@@ -159,17 +172,6 @@ async function run() {
     `background must be visible at >=4/5 panel points: ${JSON.stringify(samples)}`,
   );
   const pixel = samples.find((p) => p[0] === 68 && p[1] === 102 && p[2] === 34);
-  assert.equal(hides, 0);
-  assert.equal(panel.isVisible(), true);
-  assert.equal(panel.isFocused(), true);
-  await report({
-    stage: 'editing',
-    hides,
-    backgroundPixel: pixel,
-    panelFocused: panel.isFocused(),
-  });
-  const message = await waiting;
-  assert.equal(message.messages[0].text, '原生快捷键收发测试');
   await cli('say', '已收到原生快捷键测试，CLI 收发正常。');
   let rendered = false;
   let draftCleared = false;

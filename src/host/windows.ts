@@ -1,5 +1,37 @@
 import { spawn } from 'node:child_process';
 
+const virtualKeys: Record<string, number> = {
+  Backspace: 8,
+  Tab: 9,
+  Enter: 13,
+  Capslock: 20,
+  Escape: 27,
+  Space: 32,
+  PageUp: 33,
+  PageDown: 34,
+  End: 35,
+  Home: 36,
+  Left: 37,
+  Up: 38,
+  Right: 39,
+  Down: 40,
+  PrintScreen: 44,
+  Insert: 45,
+  Delete: 46,
+  Numlock: 144,
+  Scrolllock: 145,
+  Plus: 187,
+};
+
+// Accelerator has already passed hotkeysSchema. Track its main key through release.
+export function virtualKeyFor(accelerator: string) {
+  const key = accelerator.split('+').at(-1)!;
+  if (/^[A-Z0-9]$/.test(key)) return key.charCodeAt(0);
+  if (/^F(?:[1-9]|1[0-9]|2[0-4])$/.test(key)) return 111 + Number(key.slice(1));
+  if (!Object.hasOwn(virtualKeys, key)) throw new Error('无法识别的输入快捷键');
+  return virtualKeys[key];
+}
+
 // Application platform adapter, kept outside the domain and renderer.
 const members = `
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
@@ -99,8 +131,7 @@ export class WindowsAdapter {
   }
   private ensure(): Helper {
     if (this.helper) return this.helper;
-    if (process.platform !== 'win32') throw new Error('当前桌面版本仅支持 Windows');
-    const script = `$ErrorActionPreference='Stop'; Add-Type -TypeDefinition 'public class CompanionNative {${members}}'; [Console]::WriteLine('@READY'); while($null -ne ($line=[Console]::ReadLine())) { try { $q=$line|ConvertFrom-Json; $v=''; if($q.kind -eq 'fg'){$v=[CompanionNative]::GetForegroundWindow().ToInt64().ToString()}; if($q.kind -eq 'activate'){ $v=[CompanionNative]::Activate([IntPtr]([long]$q.handle)).ToString() }; if($q.kind -eq 'down'){$v=(([CompanionNative]::GetAsyncKeyState(87) -band 0x8000) -ne 0).ToString()}; if($q.kind -eq 'input'){$v=[CompanionNative]::InputPolicy([IntPtr]([long]$q.handle),[bool]$q.visible,[bool]$q.acceptInput).ToString()}; if($q.kind -eq 'style'){$v=[CompanionNative]::GetWindowLong([IntPtr]([long]$q.handle),-20).ToString()}; [Console]::WriteLine(('@'+$q.id+'='+$v)); } catch { [Console]::WriteLine(('@'+$q.id+'=!ERROR')); } }`;
+    const script = `$ErrorActionPreference='Stop'; Add-Type -TypeDefinition 'public class CompanionNative {${members}}'; [Console]::WriteLine('@READY'); while($null -ne ($line=[Console]::ReadLine())) { try { $q=$line|ConvertFrom-Json; $v=''; if($q.kind -eq 'fg'){$v=[CompanionNative]::GetForegroundWindow().ToInt64().ToString()}; if($q.kind -eq 'activate'){ $v=[CompanionNative]::Activate([IntPtr]([long]$q.handle)).ToString() }; if($q.kind -eq 'down'){$v=(([CompanionNative]::GetAsyncKeyState([int]$q.virtualKey) -band 0x8000) -ne 0).ToString()}; if($q.kind -eq 'input'){$v=[CompanionNative]::InputPolicy([IntPtr]([long]$q.handle),[bool]$q.visible,[bool]$q.acceptInput).ToString()}; if($q.kind -eq 'style'){$v=[CompanionNative]::GetWindowLong([IntPtr]([long]$q.handle),-20).ToString()}; [Console]::WriteLine(('@'+$q.id+'='+$v)); } catch { [Console]::WriteLine(('@'+$q.id+'=!ERROR')); } }`;
     const child = spawn(
       'powershell.exe',
       ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script],
@@ -156,6 +187,7 @@ export class WindowsAdapter {
     handle?: string,
     visible?: boolean,
     acceptInput?: boolean,
+    virtualKey?: number,
   ): Promise<Reply> {
     let helper: Helper;
     try {
@@ -220,7 +252,7 @@ export class WindowsAdapter {
       });
       try {
         helper.child.stdin!.write(
-          JSON.stringify({ id, kind, handle, visible, acceptInput }) + '\n',
+          JSON.stringify({ id, kind, handle, visible, acceptInput, virtualKey }) + '\n',
         );
       } catch {
         this.close(helper, 'write', true);
@@ -235,8 +267,11 @@ export class WindowsAdapter {
       return (await this.call('activate', handle)).value === 'True';
     return false;
   }
-  async talkDown() {
-    return (await this.call('down')).value === 'True';
+  async talkDown(accelerator: string) {
+    return (
+      (await this.call('down', undefined, undefined, undefined, virtualKeyFor(accelerator)))
+        .value === 'True'
+    );
   }
   async inputPolicy(handle: string, visible: boolean, acceptInput: boolean) {
     const result = await this.call('input', handle, visible, acceptInput);

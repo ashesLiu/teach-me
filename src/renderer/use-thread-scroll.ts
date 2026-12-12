@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { Message } from '../shared/protocol.ts';
+import type { PanelMessage } from '../shared/protocol.ts';
 
 export function useThreadScroll(
-  messages: Message[],
+  messages: PanelMessage[],
   sessionId: string | undefined,
   visible: boolean,
 ) {

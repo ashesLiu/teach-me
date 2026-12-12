@@ -388,17 +388,39 @@ export function Panel() {
               </b>
               <div className="row">
                 {state.capture.phase === 'countdown' ? (
-                  <button onClick={() => act({ type: 'capture-decision', decision: 'interrupt' })}>
+                  <button
+                    onClick={() =>
+                      act({
+                        type: 'capture-decision',
+                        requestId: state.capture!.requestId,
+                        decision: 'interrupt',
+                      })
+                    }
+                  >
                     打断
                   </button>
                 ) : (
                   <>
-                    <button onClick={() => act({ type: 'capture-decision', decision: 'deny' })}>
+                    <button
+                      onClick={() =>
+                        act({
+                          type: 'capture-decision',
+                          requestId: state.capture!.requestId,
+                          decision: 'deny',
+                        })
+                      }
+                    >
                       拒绝
                     </button>
                     <button
                       className="primary"
-                      onClick={() => act({ type: 'capture-decision', decision: 'allow' })}
+                      onClick={() =>
+                        act({
+                          type: 'capture-decision',
+                          requestId: state.capture!.requestId,
+                          decision: 'allow',
+                        })
+                      }
                     >
                       允许截屏
                     </button>
@@ -436,7 +458,7 @@ export function Panel() {
               {state.messages.map((m) => (
                 <div className={`message ${m.role}`} key={m.id}>
                   <p>{m.text}</p>
-                  {m.shots.length > 0 && <small>已附 {m.shots.length} 张画面</small>}
+                  {m.attachmentCount > 0 && <small>已附 {m.attachmentCount} 张画面</small>}
                 </div>
               ))}
             </div>

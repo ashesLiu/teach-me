@@ -8,8 +8,14 @@ export async function setWindowInput(
   window: BrowserWindow,
   acceptInput: boolean,
   taskbar: boolean,
-  windows: WindowsAdapter,
+  windows: WindowsAdapter | null,
 ) {
+  if (!windows) {
+    // Native Electron focus is sufficient for the text-only port.
+    window.setFocusable(acceptInput);
+    window.setSkipTaskbar(!taskbar);
+    return;
+  }
   const handle = window.getNativeWindowHandle();
   await windows.inputPolicy(
     (handle.length >= 8 ? handle.readBigUInt64LE() : BigInt(handle.readUInt32LE())).toString(),

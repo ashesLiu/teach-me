@@ -1305,9 +1305,88 @@
         "docs/rebuild/evidence/T52.md"
       ],
       "notes": "实现已进分支，状态保持 in_progress。恢复中 Ctrl+Alt+W 写入「正在恢复，稍等」且不调用 voice-start；录音中进入恢复写入「这句没发出去」，voice-stop/submit 被吞掉，不插入用户消息。两句提示在 complete 后清空，热键恢复可走 voice-start。Node 夹具 test/panel-recovery.test.ts 锁死这两句并覆盖 generation。Electron 恢复夹具会在真实 reload 完成前读 hotkey 文案，本环境 Linux 未跑到该断言。无 LAPTOP-D1EFVD8K 脱敏截图不得标 done。"
+    },
+    {
+      "id": "T53",
+      "title": "V2 教学宿主、消息交付、截图与 CLI",
+      "milestone": "M5",
+      "status": "done",
+      "dependsOn": [
+        "T01"
+      ],
+      "requirements": [
+        "R38"
+      ],
+      "acceptance": [
+        "A45"
+      ],
+      "verify": [
+        "分离传输与教学逻辑，约束截图生命周期，修复热键和接收边界，补充回归。",
+        "npm run check"
+      ],
+      "evidence": [
+        "docs/rebuild/evidence/T53.md"
+      ],
+      "notes": "分离请求、教学和帧管理，完成跨平台 Node 和 Xvfb 桌面隔离验证；Windows 焦点、按键与硬件仍归原任务。"
+    },
+    {
+      "id": "T54",
+      "title": "V2 桌面面板与本地指引工作台",
+      "milestone": "M5",
+      "status": "in_progress",
+      "dependsOn": [
+        "T01"
+      ],
+      "requirements": [
+        "R39"
+      ],
+      "acceptance": [
+        "A46"
+      ],
+      "verify": [
+        "完成单输入面、状态反馈与本地指引工作台，运行真实渲染与交互检查。",
+        "npm run check"
+      ],
+      "evidence": [
+        "docs/rebuild/evidence/T54.md"
+      ],
+      "notes": "完成单输入面、状态反馈与本地指引工作台，运行真实渲染与交互检查。"
+    },
+    {
+      "id": "T55",
+      "title": "V2 交付门禁、文档和验收",
+      "milestone": "M5",
+      "status": "in_progress",
+      "dependsOn": [
+        "T01"
+      ],
+      "requirements": [
+        "R39"
+      ],
+      "acceptance": [
+        "A47"
+      ],
+      "verify": [
+        "重装、构建、类型、lint、测试与隔离试用，复核协议与 README，提交交接。",
+        "npm run check"
+      ],
+      "evidence": [
+        "docs/rebuild/evidence/T55.md"
+      ],
+      "notes": "重装、构建、类型、lint、测试与隔离试用，复核协议与 README，提交交接。"
     }
   ],
   "nextUp": [
+    {
+      "taskId": "T54",
+      "reason": "2026-12-12 用户授权 V2 完整升级，前次切片范围限制已结束。",
+      "action": "完成单输入面、状态反馈与本地指引工作台，运行真实渲染与交互检查。"
+    },
+    {
+      "taskId": "T55",
+      "reason": "2026-12-12 用户授权 V2 完整升级，前次切片范围限制已结束。",
+      "action": "重装、构建、类型、lint、测试与隔离试用，复核协议与 README，提交交接。"
+    },
     {
       "taskId": "T51",
       "reason": "用户 2026-11-04（Asia/Shanghai）批准首轮切片，稳定性优先：RECOVERING 中撞控件不得整 App 退出，且不能静默无反馈。本轮优先 T51、T52，其后原排序保留但让路。",

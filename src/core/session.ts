@@ -1,13 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import type { AgentPhase, Message, Shot } from '../shared/protocol.ts';
 
+// Limit a single response, including JSON escaping, well below the CLI's 16 MiB cap.
+export const DELIVERY_BATCH = 64;
+
 export class Session {
   readonly id = randomUUID();
   readonly token = randomUUID();
   phase: AgentPhase = 'ready';
   messages: Message[] = [];
   private sequence = 0;
+  private queue: Message[] = [];
   private acknowledged = 0;
+  get acknowledgedThrough() {
+    return this.acknowledged;
+  }
+  get pendingCount() {
+    return this.queue.length;
+  }
   private delivered = 0;
   private clients = new Map<string, Message>();
   private waiter: {
@@ -33,14 +43,14 @@ export class Session {
     }
   }
   get pending() {
-    return this.messages.filter((m) => m.role === 'user' && m.id > this.acknowledged);
+    return this.queue.slice();
   }
   say(text: string) {
     if (this.phase === 'ended') throw new Error('教学已结束');
-    const m: Message = { id: ++this.sequence, role: 'agent', text, at: Date.now(), shots: [] };
+    const m: Message = { id: ++this.sequence, role: 'agent', text, at: this.now(), shots: [] };
     this.messages.push(m);
     this.activity = this.now();
-    this.phase = 'ready';
+    this.phase = this.waiter ? 'waiting' : 'ready';
     this.changed();
     return m;
   }
@@ -51,7 +61,7 @@ export class Session {
     if (last.text.length + text.length > 16000) throw new Error('追加后超过单条消息 16000 字上限');
     last.text += text;
     this.activity = this.now();
-    this.phase = 'ready';
+    this.phase = this.waiter ? 'waiting' : 'ready';
     this.changed();
     return last;
   }
@@ -59,16 +69,29 @@ export class Session {
     if (this.phase === 'ended') throw new Error('教学已结束');
     const prior = this.clients.get(clientId);
     if (prior) return prior;
-    const m: Message = { id: ++this.sequence, role: 'user', text, shots, at: Date.now() };
+    const m: Message = { id: ++this.sequence, role: 'user', text, shots, at: this.now() };
     this.clients.set(clientId, m);
     this.messages.push(m);
-    if (this.waiter) this.finish(this.pending);
-    this.changed();
+    this.queue.push(m);
+    if (this.waiter) this.finish(this.batch());
+    else this.changed();
     return m;
   }
+  private batch() {
+    return this.queue.slice(0, DELIVERY_BATCH);
+  }
   ack(id: number) {
-    if (!Number.isSafeInteger(id) || id > this.delivered) throw new Error('不能确认尚未交付的消息');
-    this.acknowledged = Math.max(this.acknowledged, id);
+    if (
+      !Number.isSafeInteger(id) ||
+      id < 1 ||
+      id > this.delivered ||
+      this.messages[id - 1]?.role !== 'user'
+    )
+      throw new Error('不能确认尚未交付的消息');
+    if (id <= this.acknowledged) return;
+    this.acknowledged = id;
+    const cut = this.queue.findIndex((message) => message.id === id);
+    this.queue.splice(0, cut + 1);
     this.changed();
   }
   async wait(timeoutMs: number, signal?: AbortSignal): Promise<Message[]> {
@@ -76,10 +99,8 @@ export class Session {
     if (this.waiter) throw new Error('已有 wait 正在等待');
     if (signal?.aborted) throw new Error('wait aborted');
     this.activity = this.now();
-    this.phase = 'waiting';
-    this.changed();
-    if (this.pending.length) {
-      const messages = this.pending;
+    if (this.queue.length) {
+      const messages = this.batch();
       this.markDelivered(messages);
       this.phase = 'thinking';
       this.changed();
@@ -103,6 +124,8 @@ export class Session {
         timer: setTimeout(() => this.finish([]), timeoutMs),
       };
       signal?.addEventListener('abort', abort, { once: true });
+      this.phase = 'waiting';
+      this.changed();
     });
   }
   private markDelivered(messages: Message[]) {
@@ -121,7 +144,7 @@ export class Session {
   }
   end() {
     this.phase = 'ended';
-    this.finish([]);
-    this.changed();
+    if (this.waiter) this.finish([]);
+    else this.changed();
   }
 }

@@ -246,7 +246,7 @@ for (const ready of [false, true]) {
     const input = child.requests[0];
     if (ready) child.stdout.emit('data', '@READY\n');
     const foreground = adapter.foreground();
-    const down = adapter.talkDown();
+    const down = adapter.talkDown('Control+Alt+W');
     t.mock.timers.tick(3000);
     assert.equal(await foreground, null);
     assert.equal(await down, false);
@@ -272,7 +272,7 @@ test('polling during recovery cannot extend deadlines, send new writes or spawn 
   assert.equal(await query, null);
   for (let i = 0; i < 6; i++) {
     assert.equal(await adapter.foreground(), null);
-    assert.equal(await adapter.talkDown(), false);
+    assert.equal(await adapter.talkDown('Control+Alt+W'), false);
     await assert.rejects(adapter.inputPolicy('123', true, false), {
       code: 'NATIVE_HELPER_RECOVERING',
     });
@@ -344,4 +344,21 @@ test('dispose interrupts draining immediately and old deadlines cannot kill the 
   assert.equal(await next, '5678');
   t.mock.timers.tick(10000);
   assert.equal(children[1].kills, 0);
+});
+
+test('the configured input accelerator determines the physical push-to-talk key', async (t) => {
+  const { adapter, children } = setup(t);
+  for (const [key, code] of [
+    ['J', 74],
+    ['F12', 123],
+    ['Space', 32],
+    ['0', 48],
+    ['PageDown', 34],
+  ] as const) {
+    const result = adapter.talkDown('Control+' + key);
+    const request = children[0].requests.at(-1);
+    assert.deepEqual(request, { id: children[0].requests.length, kind: 'down', virtualKey: code });
+    children[0].reply('True');
+    assert.equal(await result, true);
+  }
 });

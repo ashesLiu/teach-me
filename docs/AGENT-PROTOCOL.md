@@ -23,7 +23,8 @@ wait 先把结果写到 stdout 并等待写入回调，再确认消息；未确�
 | 命令 | 行为 |
 | --- | --- |
 | start / attach --session ID | 建立教学 / 审批连接 |
-| status | 会话、选屏、近期截图路径 |
+| status | 会话、待确认条数、选屏，已连接客户端可见最近分享的画面 |
+| doctor | 检查构建、平台和连接，不启动应用 |
 | wait [--timeout 秒] | 兼容兜底接收，默认480秒；输出后CLI自动ack |
 | say 文本 [--append] [--wait] | 面板显示 Agent 的短句；--append 追加到本会话最后一条Agent消息（无上一条/上一条非Agent或已结束报错；单次≤8000、累计≤16000）；--wait 交付后立即长轮询接收（同wait，可配 --timeout），输出 {delivered, messages, ended, timeout}，打印后自动ack |
 | show JSON或文件 [--wait] | 必须含非空 say；一次替换整个 Agent 场景；--wait 同say |
@@ -39,7 +40,7 @@ wait 先把结果写到 stdout 并等待写入回调，再确认消息；未确�
 
 通用安装用--skills-dir指定宿主认可的技能父目录，安装器会在其中创建teach-me/SKILL.md；status使用同一目录验证。文件安装与宿主发现分别确认，不支持skill加载时可让Agent直接读取指引并调用CLI。未指定目录时仍兼容Codex预设，位置为CODEX_HOME/skills/teach-me或~/.codex/skills/teach-me；现有npm run setup也保留构建/link/安装Codex预设的快捷行为。
 
-安装器不会修改其他Agent配置，不覆盖外来技能或已修改的安装内容；再次install可更新本工具管理且未经修改的版本，之后按宿主规则重载。CLI start/attach输出属于本地连接结果，含凭据，不要把完整结果或客户端文件复制到聊天/仓库。
+安装器不会修改其他Agent配置，不覆盖外来技能或已修改的安装内容；再次install可更新本工具管理且未经修改的版本，之后按宿主规则重载。V2 的 start 和 attach 只输出会话 id。不要复制本地 endpoint 或客户端文件。
 
 ## 场景
 
@@ -64,3 +65,7 @@ CLI 的 wait 默认等待 480 秒，使用 node:http 的明确请求期限。若
 此协议是重建版本，不完整兼容旧 CLI 参数。尚未实现 say --copy、capture --title/轻量窗口上下文、内置首次引导。热键默认为 Ctrl+Alt+W（唤醒输入/按住说话）、Ctrl+Alt+H（指引显隐）、Ctrl+Alt+B（开关用户画板）和 Ctrl+Alt+N（发送继续教学，同"下一步呢？"按钮），可在设置窗口修改；保存时应用，被占用或冲突保留原设置。不要把未支持的旧命令写进 Agent 工作流。当前全局命令依赖源码 checkout，独立安装包尚属T08。
 
 截图保留在用户数据目录的 sessions 下，默认启动时清理七天前的会话；本地 ASR 的临时录音在成功或失败后删除。不要把这些文件加入 Git。
+
+## V2 调用约定
+
+参数按命令严格校验。拼写错误、多余参数、重复选项、未搭配 --wait 的 --timeout 会在投递前失败。超时为 1–480 的整数秒。使用 `tma say -- "--help"` 发送以连字符开头的文字。show 支持 `tma show -` 读取标准输入。只有 keys 的场景可省略 shot 并无需取图；定位指引仍需打开并绑定正确的画面。每次 wait 最多接收 64 条，继续 wait 取余下消息。用户未提交或放弃的输入截图不会列入 status，也不能用于画指引。Linux 文字模式不支持桌面截图或 Windows 系统识别。

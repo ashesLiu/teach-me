@@ -1,3 +1,4 @@
+const launchSecret = process.env.TMA_LAUNCH_SECRET;
 // Interactive fixture: activate Paint, Ctrl+Alt+W/Escape twice, then send the
 // fixed test text. Only synthetic capture is used; no Paint canvas is read.
 const { app, BrowserWindow, desktopCapturer, nativeImage, screen } = require('electron');
@@ -52,7 +53,7 @@ async function run() {
     body: JSON.stringify({
       topic: 'Paint 前台切换验证',
       displayId: screen.getPrimaryDisplay().id,
-      launchSecret: process.env.TMA_LAUNCH_SECRET,
+      launchSecret,
     }),
   });
   const driver = await r.json();

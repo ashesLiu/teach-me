@@ -1,36 +1,25 @@
-import {
-  app,
-  BrowserWindow,
-  clipboard,
-  desktopCapturer,
-  globalShortcut,
-  ipcMain,
-  nativeImage,
-  nativeTheme,
-  screen,
-} from 'electron';
-import { createServer } from 'node:http';
-import type { IncomingMessage } from 'node:http';
-import { randomBytes } from 'node:crypto';
+import { app, BrowserWindow, clipboard, globalShortcut, nativeTheme, screen } from 'electron';
+import pkg from '../../package.json' with { type: 'json' };
+import { startServer } from './server.ts';
+import { Lesson } from './lesson.ts';
+import { Frames } from './frames.ts';
+import { Guidance } from './guidance.ts';
+import { bindBridge } from './bridge.ts';
+import { Timeline, project, type Role } from './projection.ts';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { actionSchema, defaults, settingsSchema } from '../shared/protocol.ts';
+import { defaults, settingsSchema, canContinue } from '../shared/protocol.ts';
 import { hotkeyActions, hotkeyLabels } from '../shared/hotkeys.ts';
 import type { HotkeyAction } from '../shared/hotkeys.ts';
 import { resolveScheme, themes } from '../shared/appearance.ts';
-import type { Action, Guide, Settings, Shot, Snapshot } from '../shared/protocol.ts';
+import type { Action, Settings, Snapshot } from '../shared/protocol.ts';
 import { PanelRecoveryController } from '../core/panel-recovery.ts';
-import { Session } from '../core/session.ts';
 import { InputController } from '../core/input.ts';
-import { mapGuides, parseScene } from '../core/scene.ts';
 import { WindowsAdapter } from './windows.ts';
-import { HtmlHost } from './html.ts';
-import { zoomShot } from './zoom.ts';
 import { VoiceController } from '../core/voice.ts';
 import { SystemSpeech, transcribe } from './speech.ts';
 import { pruneSessions } from './storage.ts';
-import { IMAGE_EDGE } from '../shared/limits.ts';
 import { setWindowInput } from './window-policy.ts';
 import { failureMetadata, writeRuntimeEvent } from './runtime-log.ts';
 import { panelBounds } from '../core/panel-layout.ts';
@@ -62,16 +51,14 @@ process.on('uncaughtExceptionMonitor', (error, origin) => {
   runtimeEvent('main-exception', { origin, ...failureMetadata(error) });
 });
 app.on('second-instance', () => runtimeEvent('second-instance'));
-const auth = randomBytes(24).toString('hex');
-let launchSecret = process.env.TMA_LAUNCH_SECRET || '';
-let session: Session | null = null;
+const windows = process.platform === 'win32' ? new WindowsAdapter(runtimeEvent) : null;
+const timeline = new Timeline();
 let panel: BrowserWindow;
 let overlay: BrowserWindow;
 let settingsWindow: BrowserWindow;
 let settings: Settings = { ...defaults };
 let displayId: number | null = null;
 let hover = false,
-  guidesHidden = false,
   editing = false;
 let panelState: PanelState = { mode: 'mini', unread: false };
 const panelHeights = { mini: 48, compose: 76, conversation: 420 };
@@ -98,25 +85,18 @@ let pointerDrag: {
 let settingsDrag: { id: string; bounds: Electron.Rectangle; content: Electron.Rectangle } | null =
   null;
 let settingsClientSize: { width: number; height: number } | null = null;
-let guides: Guide[] = [];
 let userBoard = { epoch: 0, count: 0 };
 function clearUserBoard() {
   userBoard = { epoch: userBoard.epoch + 1, count: 0 };
 }
 let error: string | null = null;
-let revision = 0,
-  shotSequence = 0;
+let revision = 0;
 let lastExternal: string | null = null;
 let lastForeground: string | null = null;
-let lastShot: Shot | null = null;
-const shots = new Map<string, Shot>();
-const originals = new Map<string, string>();
-const htmlHost = new HtmlHost((reason) => {
-  guides = guides.filter((g) => g.type !== 'html');
-  if (reason) error = reason;
-  broadcast();
+const guidance = new Guidance((reason) => {
+  if (reason) fail(new Error(reason));
+  else broadcast();
 });
-const windows = new WindowsAdapter(runtimeEvent);
 const systemSpeech = new SystemSpeech();
 let pendingAudio: {
   resolve: (value: { data: Uint8Array; mime: string }) => void;
@@ -125,13 +105,6 @@ let pendingAudio: {
 } | null = null;
 let collapseTimer: ReturnType<typeof setTimeout> | null = null;
 let fgTimer: ReturnType<typeof setInterval> | null = null;
-let captureState: Snapshot['capture'] = null;
-let captureRequest: {
-  resolve: (allow: boolean) => void;
-  timer: ReturnType<typeof setTimeout> | null;
-} | null = null;
-let connection: Snapshot['connection'] = null;
-let connectionRequest: ((allow: boolean) => void) | null = null;
 let quitting = false;
 let readyToQuit = false;
 let shutdownTask: Promise<void> | null = null;
@@ -139,11 +112,6 @@ let runtimeReady = false;
 const recovery = new PanelRecoveryController();
 let panelRecoveryReady: (() => void) | null = null;
 let talkBusy = false;
-let startInProgress = false;
-let displayRequest: {
-  resolve: (allow: boolean) => void;
-  timer: ReturnType<typeof setTimeout>;
-} | null = null;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const target = () =>
   screen.getAllDisplays().find((d) => d.id === displayId) || screen.getPrimaryDisplay();
@@ -172,14 +140,17 @@ function snapshot(): Snapshot {
           to: cssBounds(transition.to),
         }
       : null,
-    selectingDisplay: !!displayRequest,
+    selectingDisplay: !!lesson.display.view,
     voice: voice.state,
     revision,
-    session: session ? { id: session.id, topic: session.topic, phase: session.phase } : null,
-    messages: session?.messages || [],
+    session: lesson.summary,
+    messages: timeline.project(lesson.current?.messages),
+    acknowledgedThrough: lesson.current?.acknowledgedThrough ?? 0,
+    screenshotAvailable: input.hasScreenshot,
+    desktopCapture: !!windows,
     input: input.state,
-    guides,
-    guidesHidden,
+    guides: guidance.items,
+    guidesHidden: guidance.hidden,
     userBoard,
     editing,
     collapsed: panelState.mode !== 'conversation',
@@ -188,8 +159,8 @@ function snapshot(): Snapshot {
     settingsOpen,
     unreadReply: panelState.unread,
     settings,
-    capture: captureState,
-    connection,
+    capture: lesson.permission.view,
+    connection: lesson.connection.view,
     displays: screen.getAllDisplays().map((d) => ({
       id: d.id,
       label: d.label || `屏幕 ${d.id}`,
@@ -202,15 +173,34 @@ function snapshot(): Snapshot {
     recovery: recovery.view(),
   };
 }
+function senderRole(sender: Electron.WebContents): Role {
+  if (sender === panel.webContents) return 'panel';
+  if (sender === settingsWindow.webContents) return 'settings';
+  if (sender === overlay.webContents) return 'overlay';
+  throw new Error('unknown sender');
+}
+let overlayView:
+  | Pick<Snapshot, 'guides' | 'guidesHidden' | 'userBoard' | 'editing' | 'colorScheme' | 'settings'>
+  | undefined;
 function broadcast() {
   revision++;
   if (!app.isReady()) return;
   const state = snapshot();
-  if (!guides.some((g) => g.type === 'html')) htmlHost.clear();
-  else htmlHost.visible(!guidesHidden);
-  for (const w of [panel, overlay, settingsWindow])
-    if (w && !w.isDestroyed() && !w.webContents.isCrashed())
-      w.webContents.send('companion:state', state);
+  for (const w of [panel, overlay, settingsWindow]) {
+    if (!w || w.isDestroyed() || w.webContents.isCrashed()) continue;
+    const role = senderRole(w.webContents);
+    if (role === 'overlay') {
+      const { guides, guidesHidden, userBoard, editing, colorScheme, settings } = state;
+      const view = { guides, guidesHidden, userBoard, editing, colorScheme, settings };
+      if (
+        overlayView &&
+        (Object.keys(view) as (keyof typeof view)[]).every((key) => overlayView![key] === view[key])
+      )
+        continue;
+      overlayView = view;
+    }
+    w.webContents.send('companion:state', project(state, role));
+  }
 }
 function fail(e: unknown) {
   error = e instanceof Error ? e.message : String(e);
@@ -224,7 +214,7 @@ function ours(handle: string) {
   });
 }
 async function foreground() {
-  const current = await windows.foreground();
+  const current = (await windows?.foreground()) ?? null;
   if (current && current !== '0' && !ours(current)) {
     lastExternal = current;
     if (current !== lastForeground && !quitting) {
@@ -280,7 +270,7 @@ function panelActivity(): PanelActivity {
     tools: toolsOpen,
     settings: settingsOpen,
     board: editing,
-    request: !!captureState || !!connection || !!displayRequest,
+    request: !!lesson.permission.view || !!lesson.connection.view || !!lesson.display.view,
     error: !!error || !!input.state.error || !!voice.state.error,
   };
 }
@@ -306,7 +296,7 @@ function autoCollapse() {
   if (collapseTimer) clearTimeout(collapseTimer);
   if (quitting || recovery.isActive) return;
   if (panelState.mode !== 'mini' && canCompact(panelActivity()) && settings.autoCollapseSec > 0) {
-    const last = session?.messages.findLast((m) => m.role === 'agent')?.text || '';
+    const last = lesson.current?.messages.findLast((m) => m.role === 'agent')?.text || '';
     const readingSeconds =
       panelState.mode === 'conversation' ? Math.min(30, Math.ceil(last.length / 18)) : 0;
     collapseTimer = setTimeout(
@@ -318,10 +308,6 @@ function autoCollapse() {
     );
   }
 }
-function requireSession() {
-  if (!session || session.phase === 'ended') throw new Error('请先让 Agent start 开始一次教学');
-  return session;
-}
 async function readSettings() {
   try {
     settings = settingsSchema.parse(
@@ -332,7 +318,8 @@ async function readSettings() {
   }
 }
 async function saveSettings(next: Settings) {
-  await fs.writeFile(path.join(home, 'settings.json'), JSON.stringify(next, null, 2));
+  const portable = next.captureTier === 'lesson' ? { ...next, captureTier: 'ask' } : next;
+  await fs.writeFile(path.join(home, 'settings.json'), JSON.stringify(portable, null, 2));
 }
 const hotkeyHandlers: Record<HotkeyAction, () => unknown> = {
   input: async () => {
@@ -351,16 +338,27 @@ const hotkeyHandlers: Record<HotkeyAction, () => unknown> = {
     };
     try {
       if (stopIfRecovering()) return;
+      if (!windows) {
+        await action({ type: 'prepare' });
+        return;
+      }
+      const accelerator = settings.hotkeys.input;
       await wait(280);
       if (stopIfRecovering()) return;
-      const held = await windows.talkDown();
+      const held = await windows.talkDown(accelerator);
       if (stopIfRecovering()) return;
       if (!held) {
         await action({ type: 'prepare' });
         return;
       }
-      const starting = action({ type: 'voice-start' });
-      while (await windows.talkDown()) {
+      if (!lesson.current || lesson.current.phase === 'ended') {
+        await action({ type: 'prepare' });
+        return;
+      }
+      const starting = action({ type: 'voice-start' }).catch((e) => {
+        if (!stopIfRecovering()) fail(e);
+      });
+      while (await windows.talkDown(accelerator)) {
         if (stopIfRecovering()) return;
         await wait(40);
       }
@@ -403,75 +401,68 @@ function applyCaptureVisibility() {
   for (const window of [panel, overlay, settingsWindow])
     if (window && !window.isDestroyed())
       window.setContentProtection(captureProtected || !settings.showInScreenCapture);
-  htmlHost.setCaptureVisible(!captureProtected && settings.showInScreenCapture);
+  guidance.html.setCaptureVisible(!captureProtected && settings.showInScreenCapture);
 }
 
 let captureProtected = false;
-let captureTail: Promise<unknown> = Promise.resolve();
-async function captureScreen(): Promise<Shot> {
-  const capturingSession = requireSession();
-  const task = captureTail
-    .catch(() => {})
-    .then(async () => {
-      const d = target();
-      captureProtected = true;
-      applyCaptureVisibility();
-      let sources;
-      try {
-        await wait(35);
-        sources = await desktopCapturer.getSources({
-          types: ['screen'],
-          thumbnailSize: {
-            width: Math.round(d.size.width * d.scaleFactor),
-            height: Math.round(d.size.height * d.scaleFactor),
-          },
-        });
-      } finally {
-        captureProtected = false;
-        applyCaptureVisibility();
-      }
-      const source = sources.find((s) => s.display_id === String(d.id));
-      if (!source || source.thumbnail.isEmpty()) throw new Error('该屏幕无法截取，请更换屏幕');
-      const raw = source.thumbnail;
-      const rawSize = raw.getSize();
-      const ratio = Math.min(1, IMAGE_EDGE / Math.max(rawSize.width, rawSize.height));
-      const image =
-        ratio < 1
-          ? raw.resize({
-              width: Math.round(rawSize.width * ratio),
-              height: Math.round(rawSize.height * ratio),
-            })
-          : raw;
-      const size = image.getSize();
-      if (session !== capturingSession || capturingSession.phase === 'ended')
-        throw new Error('教学已变更，截图已作废');
-      const id = `s${++shotSequence}`;
-      const dir = path.join(home, 'sessions', capturingSession.id, 'shots');
-      await fs.mkdir(dir, { recursive: true });
-      const file = path.join(dir, `${id}.png`);
-      await fs.writeFile(file, image.toPNG());
-      const originalFile = path.join(dir, `${id}-original.png`);
-      await fs.writeFile(originalFile, raw.toPNG());
-      originals.set(id, originalFile);
-      const shot: Shot = {
-        id,
-        path: file,
-        width: size.width,
-        height: size.height,
-        displayId: d.id,
-        bounds: { ...d.bounds },
-        scaleFactor: d.scaleFactor,
-        at: Date.now(),
-      };
-      shots.set(id, shot);
-      return shot;
-    });
-  captureTail = task;
-  return task;
-}
-const input = new InputController({
+const frames = new Frames({
+  display: target,
+  directory: () => path.join(home, 'sessions', lesson.require().id, 'shots'),
+  protect(on) {
+    captureProtected = on;
+    applyCaptureVisibility();
+  },
+  cleanupFailed: (e) => runtimeEvent('frame-cleanup-failed', failureMetadata(e)),
+});
+const lesson: Lesson = new Lesson(
+  {
+    version: pkg.version,
+    frames,
+    currentDisplay: () => target().id,
+    displays: () => screen.getAllDisplays().map((d) => d.id),
+    start: (id, replacing) => {
+      if (replacing || target().id !== id) clearUserBoard();
+      displayId = id;
+      frames.reset();
+      guidance.clear();
+      error = null;
+      place();
+    },
+    cancelInput: () => input.cancel(),
+    quitting: () => quitting,
+    recovering: () => recovery.isActive,
+    tier: () => {
+      if (!windows)
+        throw new Error('当前平台不支持排除应用窗口的桌面截图，请使用文字、快捷键指引或画板');
+      return settings.captureTier;
+    },
+    board: () => ({
+      userElements: userBoard.count,
+      agentStrokes: guidance.items.filter((g) => g.type === 'stroke').length,
+    }),
+    clear: (all) => {
+      guidance.clear();
+      if (all) clearUserBoard();
+    },
+    draw: (scene) => guidance.show(scene, frames.index, target()),
+    shutdown: () => shutdown('api-stop'),
+    changed: () => {
+      broadcast();
+      autoCollapse();
+    },
+    attention: () => expand(),
+    reply: () => expand('reply'),
+    event: runtimeEvent,
+  },
+  process.env.TMA_LAUNCH_SECRET || '',
+);
+delete process.env.TMA_LAUNCH_SECRET;
+
+const input: InputController = new InputController({
   remember: foreground,
-  capture: () => (settings.attachScreenshot ? captureScreen() : Promise.resolve(null)),
+  capture: () =>
+    windows && settings.attachScreenshot ? frames.capture(true) : Promise.resolve(null),
+  discard: (shot) => frames.discard(shot),
   focus: async () => {
     if (quitting || recovery.isActive) return;
     const turn = input.state.turnId;
@@ -489,7 +480,7 @@ const input = new InputController({
     if (!panel.isFocused()) panel.focus();
     if (!panel.isFocused()) {
       const handle = panel.getNativeWindowHandle();
-      await windows.activate(
+      await windows?.activate(
         (handle.length >= 8 ? handle.readBigUInt64LE() : BigInt(handle.readUInt32LE())).toString(),
       );
     }
@@ -500,56 +491,31 @@ const input = new InputController({
     if (quitting || recovery.isActive) return;
     await setWindowInput(panel, false, true, windows);
     if (input.state.phase !== 'idle') return;
-    await windows.activate(handle);
+    const restored = await windows?.activate(handle);
     if (input.state.phase === 'idle' && panel.isFocused()) panel.blur();
+    if (handle && restored === false && input.state.phase === 'idle')
+      throw new Error('无法恢复原窗口焦点');
     autoCollapse();
   },
-  deliver: async (text, frames, id, attach) => {
-    const s = requireSession();
+  deliver: async (text, shots, id, attach) => {
+    const active = lesson.require();
     const epoch = userBoard.epoch;
-    let all = frames;
-    if (attach && (userBoard.count || guides.some((g) => g.type === 'stroke'))) {
-      const dataUrl = await overlay.webContents.executeJavaScript(
-        `window.companionBoard?.export(${epoch})`,
-      );
-      if (userBoard.epoch !== epoch || session !== s || s.phase === 'ended')
-        throw new Error('画板或教学已变更，请重新发送');
+    const check = () => {
       if (
-        typeof dataUrl !== 'string' ||
-        !dataUrl.startsWith('data:image/png;base64,') ||
-        dataUrl.length > 32 * 1024 * 1024
+        input.state.turnId !== id ||
+        input.state.phase !== 'submitting' ||
+        lesson.current !== active ||
+        active.phase === 'ended'
       )
-        throw new Error('画板导出失败');
-      const png = nativeImage.createFromDataURL(dataUrl);
-      if (png.isEmpty()) throw new Error('画板导出失败');
-      const d = target();
-      const shotId = `s${++shotSequence}`;
-      const file = path.join(home, 'sessions', s.id, 'shots', `${shotId}-board.png`);
-      await fs.mkdir(path.dirname(file), { recursive: true });
-      await fs.writeFile(file, png.toPNG());
-      all = [
-        ...all,
-        {
-          id: shotId,
-          path: file,
-          ...png.getSize(),
-          displayId: d.id,
-          bounds: { ...d.bounds },
-          scaleFactor: d.scaleFactor,
-          at: Date.now(),
-        },
-      ];
-    }
-    if (
-      input.state.turnId !== id ||
-      input.state.phase !== 'submitting' ||
-      session !== s ||
-      s.phase === 'ended'
-    )
-      throw new Error('输入已取消，附件已作废');
-    if (attach && userBoard.epoch !== epoch) throw new Error('画板已变更，请重新发送');
-    s.push(text, all, id);
-    if (frames[0]) lastShot = frames[0];
+        throw new Error('输入已取消，附件已作废');
+      if (attach && userBoard.epoch !== epoch) throw new Error('画板已变更，请重新发送');
+    };
+    const includeBoard =
+      attach && (userBoard.count || guidance.items.some((g) => g.type === 'stroke'));
+    const board = includeBoard ? await frames.board(overlay, epoch, check) : null;
+    check();
+    if (shots[0]) frames.index.commit(shots[0]);
+    active.push(text, board ? [...shots, board] : shots, id);
   },
   changed: () => {
     broadcast();
@@ -558,7 +524,7 @@ const input = new InputController({
 });
 const voice = new VoiceController({
   prepare: async () => {
-    requireSession();
+    lesson.require();
     changePanel('input');
     await input.prepare(false);
   },
@@ -604,72 +570,26 @@ const voice = new VoiceController({
   confirmMs: () => settings.voice.confirmMs,
 });
 
-function settleCapture(allow: boolean) {
-  if (!captureRequest) return;
-  const request = captureRequest;
-  captureRequest = null;
-  if (request.timer) clearTimeout(request.timer);
-  captureState = null;
-  request.resolve(allow);
-  broadcast();
-  autoCollapse();
-}
-async function approveCapture() {
-  if (settings.captureTier === 'always') return true;
-  if (captureRequest) throw new Error('已有截屏请求');
-  const phase = settings.captureTier === 'lesson' ? 'countdown' : 'pending';
-  captureState = { phase, remaining: phase === 'countdown' ? 3 : 0 };
-  expand();
-  return new Promise<boolean>((resolve) => {
-    captureRequest = {
-      resolve,
-      timer: setTimeout(
-        () => settleCapture(phase === 'countdown'),
-        phase === 'countdown' ? 3000 : 60000,
-      ),
-    };
-    broadcast();
-  });
-}
-async function consent(kind: 'start' | 'attach', topic: string, signal: AbortSignal) {
-  if (signal.aborted) return false;
-  if (connectionRequest) throw new Error('已有连接请求待处理');
-  connection = { kind, topic };
-  expand();
-  return new Promise<boolean>((resolve) => {
-    const abort = () => finish(false);
-    const timer = setTimeout(() => finish(false), 30000);
-    const finish = (allow: boolean) => {
-      if (connectionRequest !== finish) return;
-      clearTimeout(timer);
-      signal.removeEventListener('abort', abort);
-      connectionRequest = null;
-      connection = null;
-      broadcast();
-      resolve(allow);
-    };
-    connectionRequest = finish;
-    signal.addEventListener('abort', abort, { once: true });
-    if (signal.aborted) abort();
-    else broadcast();
-  });
-}
 async function action(a: Action) {
-  if (quitting && a.type !== 'quit') throw new Error('应用正在退出');
+  if (quitting && a.type !== 'quit') {
+    if (['hover', 'resize', 'panel-motion-end', 'panel-context', 'board-change'].includes(a.type))
+      return snapshot();
+    throw new Error('应用正在退出');
+  }
   // Click, send, cancel, settings, board, and quit must not tear down the process mid-recovery.
   if (recovery.decide(a.type) === 'swallow') return snapshot();
   switch (a.type) {
     case 'prepare':
       error = null;
-      if (!session || session.phase === 'ended') {
+      if (!lesson.current || lesson.current.phase === 'ended') {
         expand();
         break;
       }
       changePanel('input');
       broadcast();
       if (voice.state.phase !== 'idle') throw new Error('请先完成或撤回语音输入');
-      requireSession();
-      await input.prepare();
+      lesson.require();
+      await input.prepare(true, a.textOnly);
       break;
     case 'copy-connect':
       clipboard.writeText(
@@ -677,17 +597,17 @@ async function action(a: Action) {
       );
       break;
     case 'submit':
-      await input.submit(a.turnId, a.text, a.attachBoard);
+      error = null;
+      await input.submit(a.turnId, a.text, a.attachBoard, a.attachScreenshot);
       break;
     case 'cancel':
+      error = null;
       await input.cancel();
       break;
     case 'continue': {
-      const s = requireSession();
-      if (!['ready', 'waiting'].includes(s.phase) || input.state.phase !== 'idle')
-        throw new Error('Agent 仍在处理中');
-      await input.prepare();
-      await input.submit(input.state.turnId!, settings.continueText, true);
+      if (hasDraft || !canContinue(snapshot(), '')) break;
+      const turn = await input.prepare(false);
+      await input.submit(turn, settings.continueText, true);
       break;
     }
     case 'toggle-expanded':
@@ -787,10 +707,10 @@ async function action(a: Action) {
       break;
     }
     case 'toggle-guides':
-      guidesHidden = !guidesHidden;
+      guidance.toggle();
       break;
     case 'clear':
-      if (a.layer !== 'user') guides = [];
+      if (a.layer !== 'user') guidance.clear();
       if (a.layer !== 'agent') clearUserBoard();
       break;
     case 'edit':
@@ -804,7 +724,7 @@ async function action(a: Action) {
         if (!overlay.isFocused()) overlay.focus();
         if (!overlay.isFocused()) {
           const handle = overlay.getNativeWindowHandle();
-          await windows.activate(
+          await windows?.activate(
             (handle.length >= 8
               ? handle.readBigUInt64LE()
               : BigInt(handle.readUInt32LE())
@@ -813,7 +733,7 @@ async function action(a: Action) {
         }
         if (editing && overlay.isFocused()) overlay.webContents.focus();
       } else {
-        await windows.activate(lastExternal);
+        await windows?.activate(lastExternal);
       }
       break;
     case 'board-change':
@@ -867,40 +787,37 @@ async function action(a: Action) {
       } else await closeSettings();
       break;
     case 'capture-decision':
-      if (a.decision === 'interrupt' && captureState?.phase === 'countdown') {
-        if (captureRequest?.timer) clearTimeout(captureRequest.timer);
-        captureState = { phase: 'pending', remaining: 0 };
-        if (captureRequest) captureRequest.timer = setTimeout(() => settleCapture(false), 60000);
-      } else settleCapture(a.decision === 'allow');
+      lesson.permission.decide(a.requestId, a.decision);
       break;
     case 'connection-decision':
-      connectionRequest?.(a.allow);
+      lesson.connection.decide(a.allow);
       break;
     case 'select-display': {
       if (!screen.getAllDisplays().some((d) => d.id === a.id)) throw new Error('屏幕已断开');
-      const requested = displayRequest;
+      const requested = lesson.display.view;
       await voice.cancel();
-      if (quitting || recovery.isActive || displayRequest !== requested) return snapshot();
+      if (quitting || recovery.isActive || lesson.display.view !== requested) return snapshot();
       await input.cancel();
-      if (quitting || recovery.isActive || displayRequest !== requested) return snapshot();
-      displayId = a.id;
-      guides = [];
-      clearUserBoard();
-      lastShot = null;
-      place();
-      if (displayRequest) {
-        clearTimeout(displayRequest.timer);
-        displayRequest.resolve(true);
-        displayRequest = null;
+      if (quitting || recovery.isActive || lesson.display.view !== requested) return snapshot();
+      if (target().id !== a.id) {
+        guidance.clear();
+        clearUserBoard();
+        lesson.permission.cancel();
+        frames.reset();
       }
+      displayId = a.id;
+      place();
+      lesson.display.decide(true);
       break;
     }
     case 'end':
       await voice.cancel();
-      session?.end();
+      lesson.current?.end();
       await input.cancel();
-      guides = [];
-      settleCapture(false);
+      if (settings.captureTier === 'lesson') settings = { ...settings, captureTier: 'ask' };
+      guidance.clear();
+      lesson.permission.cancel();
+      frames.reset();
       editing = false;
       overlay.setIgnoreMouseEvents(true);
       await setWindowInput(overlay, false, false, windows);
@@ -909,7 +826,8 @@ async function action(a: Action) {
       await shutdown('panel-quit');
       break;
     case 'voice-start':
-      requireSession();
+      lesson.require();
+      if (hasDraft) throw new Error('先发送文字草稿，再按住说话');
       if (input.state.phase === 'editing') await input.cancel();
       if (input.state.phase !== 'idle') throw new Error('请先发送或取消文字输入');
       await voice.start();
@@ -935,261 +853,6 @@ async function action(a: Action) {
   return snapshot();
 }
 
-async function body(req: IncomingMessage) {
-  let count = 0;
-  const chunks: Buffer[] = [];
-  for await (const data of req) {
-    count += data.length;
-    if (count > 512 * 1024) throw new Error('请求过大');
-    chunks.push(Buffer.from(data));
-  }
-  return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
-}
-function checkDriver(req: IncomingMessage) {
-  if (!session || req.headers['x-session-token'] !== session.token)
-    throw new Error('需要有效教学连接，请 start 或 attach');
-  return requireSession();
-}
-async function startServer() {
-  const server = createServer(async (req, res) => {
-    const respond = (code: number, value: unknown) => {
-      if (!res.destroyed) {
-        res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify(value));
-      }
-    };
-    if (req.headers['x-companion-token'] !== auth) {
-      respond(401, { error: 'authentication required' });
-      return;
-    }
-    const requestAbort = new AbortController();
-    const disconnected = () => {
-      if (!res.writableEnded) requestAbort.abort();
-    };
-    res.once('close', disconnected);
-    const requireConnected = () => {
-      if (res.destroyed || requestAbort.signal.aborted) throw new Error('连接请求已取消');
-    };
-    try {
-      const route = new URL(req.url || '/', 'http://127.0.0.1').pathname;
-      const data = req.method === 'POST' ? await body(req) : {};
-      if (quitting && route !== '/stop' && route !== '/status') throw new Error('应用正在退出');
-      if (recovery.isActive && ['/start', '/attach', '/capture'].includes(route))
-        throw new Error('面板正在恢复，请稍后重试');
-      let result: unknown;
-      if (route === '/status') {
-        result = {
-          session: snapshot().session,
-          displayId: target().id,
-          shots: [...shots.values()].slice(-10),
-          home,
-          version: '0.2.0',
-        };
-      } else if (route === '/start') {
-        requireConnected();
-        const topic = z.string().max(500).default('').parse(data.topic);
-        if (session && session.phase !== 'ended') {
-          if (req.headers['x-session-token'] === session.token)
-            result = { id: session.id, token: session.token };
-          else throw new Error('已有活跃教学，请先结束');
-        } else {
-          if (startInProgress) throw new Error('已有教学启动请求正在处理');
-          startInProgress = true;
-          try {
-            const free = !!launchSecret && data.launchSecret === launchSecret;
-            if (!free && !(await consent('start', topic, requestAbort.signal)))
-              throw new Error('用户拒绝连接');
-            requireConnected();
-            if (data.displayId !== undefined) {
-              const selected = z.number().int().parse(data.displayId);
-              if (!screen.getAllDisplays().some((d) => d.id === selected))
-                throw new Error('指定屏幕不存在');
-              if (selected !== target().id) clearUserBoard();
-              displayId = selected;
-              place();
-            } else if (screen.getAllDisplays().length > 1) {
-              const selected = await new Promise<boolean>((resolve) => {
-                const abort = () => finish(false);
-                const finish = (allow: boolean) => {
-                  if (displayRequest !== request) return;
-                  clearTimeout(request.timer);
-                  requestAbort.signal.removeEventListener('abort', abort);
-                  displayRequest = null;
-                  broadcast();
-                  resolve(allow);
-                };
-                const request = {
-                  resolve: finish,
-                  timer: setTimeout(() => finish(false), 30000),
-                };
-                displayRequest = request;
-                requestAbort.signal.addEventListener('abort', abort, { once: true });
-                expand();
-                if (requestAbort.signal.aborted) abort();
-                else broadcast();
-              });
-              if (!selected) throw new Error('尚未选择教学屏幕');
-            }
-            if (quitting) throw new Error('应用正在退出');
-            requireConnected();
-            await input.cancel();
-            requireConnected();
-            if (quitting) throw new Error('应用正在退出');
-            launchSecret = '';
-            const hadSession = session !== null;
-            session = new Session(topic, broadcast);
-            guides = [];
-            if (hadSession) clearUserBoard();
-            lastShot = null;
-            shots.clear();
-            originals.clear();
-            result = { id: session.id, token: session.token, home };
-            broadcast();
-          } finally {
-            startInProgress = false;
-          }
-        }
-      } else if (route === '/attach') {
-        requireConnected();
-        const requested = session;
-        if (!requested || data.session !== requested.id || requested.phase === 'ended')
-          throw new Error('会话不存在或已结束');
-        if (!(await consent('attach', requested.topic, requestAbort.signal)))
-          throw new Error('用户拒绝连接');
-        requireConnected();
-        if (session !== requested || requireSession() !== requested)
-          throw new Error('会话已变更，请重新连接');
-        result = { id: requested.id, token: requested.token };
-      } else if (route === '/stop') {
-        await shutdown('api-stop');
-        result = { ok: true };
-      } else {
-        const active = checkDriver(req);
-        switch (route) {
-          case '/wait': {
-            runtimeEvent('wait-start');
-            const controller = new AbortController();
-            res.on('close', () => {
-              if (!res.writableEnded) controller.abort();
-            });
-            const messages = await active.wait(
-              z.number().min(1).max(480000).default(480000).parse(data.timeoutMs),
-              controller.signal,
-            );
-            runtimeEvent('wait-complete', { messages: messages.length });
-            result = {
-              messages,
-              ended: active.phase === 'ended',
-              timeout: !messages.length && active.phase !== 'ended',
-            };
-            break;
-          }
-          case '/ack':
-            active.ack(z.number().int().parse(data.id));
-            result = { ok: true };
-            break;
-          case '/say': {
-            const text = z.string().trim().min(1).max(8000).parse(data.text);
-            if (data.append === true) active.append(text);
-            else active.say(text);
-            expand('reply');
-            result = { ok: true };
-            break;
-          }
-          case '/show': {
-            const scene = parseScene(data);
-            const shot = shots.get(scene.shot || lastShot?.id || '');
-            if (!shot) throw new Error('先 capture 或接收用户截图后再画');
-            if (shot.scaleFactor !== target().scaleFactor)
-              throw new Error('屏幕缩放已变，请重新 capture');
-            guides = mapGuides(scene, shot, { ...target().bounds }, target().id);
-            const html = guides.filter(
-              (g): g is Extract<Guide, { type: 'html' }> => g.type === 'html',
-            );
-            if (html.length > 1) throw new Error('每个场景最多一段 HTML');
-            htmlHost.clear();
-            if (html[0]) await htmlHost.show(html[0], target());
-            active.say(scene.say);
-            expand('reply');
-            result = { drawn: guides.length };
-            break;
-          }
-          case '/clear':
-            guides = [];
-            if (data.all === true) clearUserBoard();
-            result = { ok: true };
-            break;
-          case '/capture': {
-            if (!(await approveCapture())) throw new Error('截屏未获允许');
-            let shot: Shot | null = null;
-            for (let n = 0; n < 3; n++) {
-              try {
-                shot = await captureScreen();
-                break;
-              } catch (e) {
-                if (n === 2) throw e;
-                await wait(200);
-              }
-            }
-            lastShot = shot;
-            result = { shot };
-            break;
-          }
-          case '/zoom': {
-            const source = shots.get(z.string().optional().parse(data.shot) || lastShot?.id || '');
-            if (!source) throw new Error('截图不存在');
-            const rect = z
-              .tuple([
-                z.number().int().nonnegative(),
-                z.number().int().nonnegative(),
-                z.number().int().positive(),
-                z.number().int().positive(),
-              ])
-              .parse(data.rect);
-            const resultShot = await zoomShot(
-              source,
-              originals.get(source.id),
-              rect,
-              `s${++shotSequence}`,
-            );
-            shots.set(resultShot.shot.id, resultShot.shot);
-            originals.set(resultShot.shot.id, resultShot.original);
-            lastShot = resultShot.shot;
-            result = { shot: lastShot };
-            break;
-          }
-          case '/board':
-            result = {
-              userStrokes: userBoard.count,
-              userElements: userBoard.count,
-              agentStrokes: guides.filter((g) => g.type === 'stroke').length,
-            };
-            break;
-          default:
-            respond(404, { error: 'unknown route' });
-            return;
-        }
-        broadcast();
-      }
-      respond(200, result);
-    } catch (e) {
-      respond(400, { error: e instanceof Error ? e.message : String(e) });
-    } finally {
-      res.removeListener('close', disconnected);
-    }
-  });
-  server.requestTimeout = 0;
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('server failed');
-  await fs.writeFile(
-    endpointFile,
-    JSON.stringify({ pid: process.pid, port: address.port, token: auth }),
-    { mode: 0o600 },
-  );
-  return server;
-}
-
 function shutdown(reason: string, exitCode = 0): Promise<void> {
   if (shutdownTask) return shutdownTask;
   quitting = true;
@@ -1197,7 +860,7 @@ function shutdown(reason: string, exitCode = 0): Promise<void> {
   // A stuck OS/file operation must not leave an uncloseable single-instance lock.
   const deadline = setTimeout(() => {
     runtimeEvent('shutdown-timeout');
-    windows.dispose();
+    windows?.dispose();
     app.exit(1);
   }, 5000);
   app.once('will-quit', () => clearTimeout(deadline));
@@ -1210,17 +873,12 @@ function shutdown(reason: string, exitCode = 0): Promise<void> {
   };
   shutdownTask = (async () => {
     await cleanup('motion', () => panelMotion?.dispose());
-    await cleanup('html', () => htmlHost.clear());
+    await cleanup('html', () => guidance.clear());
     // Settle consumers before any asynchronous native or filesystem cleanup.
-    await cleanup('session', () => session?.end());
+    await cleanup('session', () => lesson.current?.end());
     await cleanup('requests', () => {
-      if (displayRequest) {
-        clearTimeout(displayRequest.timer);
-        displayRequest.resolve(false);
-        displayRequest = null;
-      }
-      settleCapture(false);
-      connectionRequest?.(false);
+      lesson.cancelRequests();
+      frames.reset();
     });
     await cleanup('voice', () => voice.cancel());
     await cleanup('input', () => input.cancel());
@@ -1229,7 +887,7 @@ function shutdown(reason: string, exitCode = 0): Promise<void> {
     setTimeout(() => {
       readyToQuit = true;
       if (exitCode) {
-        windows.dispose();
+        windows?.dispose();
         app.exit(exitCode);
       } else app.quit();
     }, 100);
@@ -1274,13 +932,7 @@ async function recoverPanel() {
   try {
     // A crashed UI cannot consent or complete an input. Keep committed Session data.
     // Cancel a live recording without submitting it; the interrupted copy is already on the snapshot.
-    if (displayRequest) {
-      clearTimeout(displayRequest.timer);
-      displayRequest.resolve(false);
-      displayRequest = null;
-    }
-    settleCapture(false);
-    connectionRequest?.(false);
+    lesson.cancelRequests();
     await voice.cancel();
     await input.cancel();
     if (quitting) return;
@@ -1326,7 +978,7 @@ async function closeSettings() {
   if (focused && input.state.phase === 'editing') {
     panel.focus();
     panel.webContents.focus();
-  } else if (focused && input.state.phase === 'idle') await windows.activate(lastExternal);
+  } else if (focused && input.state.phase === 'idle') await windows?.activate(lastExternal);
   autoCollapse();
 }
 app
@@ -1336,6 +988,7 @@ app
     runtimeEvent('startup');
     await pruneSessions(home, 7);
     await readSettings();
+    if (settings.captureTier === 'lesson') settings = { ...settings, captureTier: 'ask' };
     try {
       panelPosition = panelPositionSchema.parse(
         JSON.parse(await fs.readFile(path.join(home, 'panel-position.json'), 'utf8')),
@@ -1362,7 +1015,7 @@ app
       minimizable: false,
       skipTaskbar: false,
       alwaysOnTop: true,
-      webPreferences: preferences,
+      webPreferences: { ...preferences, backgroundThrottling: false },
     });
     panelMotion = new PanelMotion(panel, (active) => {
       panelAnimating = active;
@@ -1462,47 +1115,15 @@ app
     });
     applyCaptureVisibility();
     place();
-    ipcMain.handle('companion:snapshot', (e) => {
-      if (
-        ![panel.webContents.id, overlay.webContents.id, settingsWindow.webContents.id].includes(
-          e.sender.id,
-        )
-      )
-        throw new Error('unknown sender');
-      if (e.sender.id === panel.webContents.id) panelRecoveryReady?.();
-      return snapshot();
-    });
-    ipcMain.handle('companion:action', async (e, value) => {
-      if (
-        ![panel.webContents.id, overlay.webContents.id, settingsWindow.webContents.id].includes(
-          e.sender.id,
-        )
-      )
-        throw new Error('unknown sender');
-      const parsed = actionSchema.parse(value);
-      if (
-        e.sender.id === settingsWindow.webContents.id &&
-        !['settings', 'settings-focus', 'settings-drag', 'select-display'].includes(parsed.type)
-      )
-        throw new Error('settings action rejected');
-      if (parsed.type === 'settings-drag' && e.sender.id !== settingsWindow.webContents.id)
-        throw new Error('settings drag sender rejected');
-      if (e.sender.id === overlay.webContents.id && !['board-change', 'edit'].includes(parsed.type))
-        throw new Error('overlay action rejected');
-      if (parsed.type === 'board-change' && e.sender.id !== overlay.webContents.id)
-        throw new Error('board sender rejected');
-      const generation = recovery.currentGeneration;
-      try {
-        return await action(parsed);
-      } catch (err) {
-        if (
-          !quitting &&
-          recovery.acceptsCallback(generation) &&
-          e.sender.id !== settingsWindow.webContents.id
-        )
-          fail(err);
-        throw err;
-      }
+    bindBridge({
+      senderRole,
+      snapshot,
+      action,
+      ready: () => panelRecoveryReady?.(),
+      generation: () => recovery.currentGeneration,
+      failed: (e, generation) => {
+        if (!quitting && recovery.acceptsCallback(generation)) fail(e);
+      },
     });
     await Promise.all([
       loadWindow(panel, 'panel'),
@@ -1511,11 +1132,11 @@ app
     ]);
     overlay.showInactive();
     panel.showInactive();
-    await startServer();
+    await startServer(endpointFile, (req) => lesson.handle(req));
     let checking = false;
     fgTimer = setInterval(() => {
-      session?.refreshConnection();
-      if (!checking) {
+      lesson.current?.refreshConnection();
+      if (windows && !checking) {
         checking = true;
         foreground()
           .catch(() => {})
@@ -1524,23 +1145,34 @@ app
           });
       }
     }, 150);
-    registerHotkeys(settings.hotkeys);
+    try {
+      registerHotkeys(settings.hotkeys);
+    } catch (e) {
+      fail(e);
+    }
     screen.on('display-removed', () => {
-      if (displayId && !screen.getAllDisplays().some((d) => d.id === displayId)) {
+      if (displayId !== null && !screen.getAllDisplays().some((d) => d.id === displayId)) {
         displayId = null;
-        guides = [];
+        guidance.clear();
         clearUserBoard();
-        lastShot = null;
+        frames.reset();
+        lesson.permission.cancel();
+        if (voice.state.phase !== 'idle') voice.cancel().catch(fail);
         input.cancel().catch(fail);
         fail(new Error('教学屏幕断开，请重新选屏'));
       }
       place();
       broadcast();
     });
-    screen.on('display-metrics-changed', () => {
-      guides = [];
-      clearUserBoard();
-      lastShot = null;
+    screen.on('display-metrics-changed', (_event, display, metrics) => {
+      if (display.id === target().id && metrics.some((key) => key !== 'workArea')) {
+        guidance.clear();
+        clearUserBoard();
+        frames.reset();
+        lesson.permission.cancel();
+        if (voice.state.phase !== 'idle') voice.cancel().catch(fail);
+        else if (input.state.phase !== 'idle') input.cancel().catch(fail);
+      }
       place();
       broadcast();
     });
@@ -1574,7 +1206,7 @@ app.on('quit', (_event, exitCode) => runtimeEvent('quit', { exitCode }));
 app.on('will-quit', () => {
   runtimeEvent('will-quit');
   globalShortcut.unregisterAll();
-  windows.dispose();
+  windows?.dispose();
   if (fgTimer) clearInterval(fgTimer);
   if (collapseTimer) clearTimeout(collapseTimer);
 });

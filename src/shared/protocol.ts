@@ -94,13 +94,14 @@ export const defaults: Settings = {
 export const panelModeSchema = z.enum(['mini', 'compose', 'conversation']);
 export type PanelMode = z.infer<typeof panelModeSchema>;
 export const actionSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('prepare') }),
+  z.object({ type: z.literal('prepare'), textOnly: z.boolean().optional() }),
   z.object({ type: z.literal('copy-connect') }),
   z.object({
     type: z.literal('submit'),
     turnId: z.string(),
     text: z.string().trim().min(1).max(16000),
     attachBoard: z.boolean(),
+    attachScreenshot: z.boolean().optional(),
   }),
   z.object({ type: z.literal('cancel') }),
   z.object({ type: z.literal('continue') }),
@@ -126,6 +127,7 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('settings-focus'), on: z.boolean() }),
   z.object({
     type: z.literal('capture-decision'),
+    requestId: z.string().uuid(),
     decision: z.enum(['allow', 'deny', 'interrupt']),
   }),
   z.object({ type: z.literal('connection-decision'), allow: z.boolean() }),
@@ -183,6 +185,7 @@ export interface Message {
   at: number;
   shots: Shot[];
 }
+export type PanelMessage = Omit<Message, 'shots'> & { attachmentCount: number };
 export interface PanelRecoveryState {
   active: boolean;
   status: string | null;
@@ -204,7 +207,10 @@ export interface Snapshot {
   };
   revision: number;
   session: { id: string; topic: string; phase: AgentPhase } | null;
-  messages: Message[];
+  messages: PanelMessage[];
+  acknowledgedThrough: number;
+  screenshotAvailable: boolean;
+  desktopCapture: boolean;
   input: {
     phase: 'idle' | 'preparing' | 'editing' | 'submitting' | 'failed';
     turnId: string | null;
@@ -220,7 +226,7 @@ export interface Snapshot {
   settingsOpen: boolean;
   unreadReply: boolean;
   settings: Settings;
-  capture: { phase: 'pending' | 'countdown'; remaining: number } | null;
+  capture: { requestId: string; phase: 'pending' | 'countdown'; remaining: number } | null;
   connection: { kind: 'start' | 'attach'; topic: string } | null;
   displays: { id: number; label: string; width: number; height: number; scaleFactor: number }[];
   displayId: number | null;

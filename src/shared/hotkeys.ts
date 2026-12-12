@@ -20,6 +20,7 @@ export const defaultHotkeys: Record<HotkeyAction, string> = {
 // Canonical form so aliases (Ctrl/Control, Cmd/Meta, CommandOrControl on
 // Windows) collapse to one spelling; otherwise conflict detection would miss
 // the same physical key written two ways.
+const modifierOrder = ['Control', 'Shift', 'Alt', 'AltGr', 'Super', 'Meta'];
 const modifierCanonical: Record<string, string> = {
   commandorcontrol: 'Control',
   cmdorctrl: 'Control',
@@ -34,7 +35,7 @@ const modifierCanonical: Record<string, string> = {
   super: 'Super',
   meta: 'Meta',
 };
-const keyCanonical: Record<string, string> = { esc: 'Escape', del: 'Delete' };
+const keyCanonical: Record<string, string> = { esc: 'Escape', del: 'Delete', return: 'Enter' };
 const namedKeys = [
   'Plus',
   'Space',
@@ -68,7 +69,7 @@ export function normalizeAccelerator(input: string): string {
   const keys: string[] = [];
   for (const token of tokens) {
     const lower = token.toLowerCase();
-    const mod = modifierCanonical[lower];
+    const mod = Object.hasOwn(modifierCanonical, lower) ? modifierCanonical[lower] : undefined;
     if (mod) {
       if (mods.includes(mod)) throw new Error(`修饰键重复：${mod}`);
       mods.push(mod);
@@ -77,12 +78,16 @@ export function normalizeAccelerator(input: string): string {
     let key: string | undefined;
     if (/^[0-9a-z]$/i.test(token)) key = token.toUpperCase();
     else if (/^f([1-9]|1[0-9]|2[0-4])$/i.test(token)) key = 'F' + lower.slice(1);
-    else key = keyCanonical[lower] ?? namedKeys.find((k) => k.toLowerCase() === lower);
+    else
+      key =
+        (Object.hasOwn(keyCanonical, lower) ? keyCanonical[lower] : undefined) ??
+        namedKeys.find((k) => k.toLowerCase() === lower);
     if (!key) throw new Error(`无法识别的按键：${token}`);
     keys.push(key);
   }
   if (!mods.length) throw new Error('至少需要一个修饰键（Ctrl/Alt/Shift 等）');
   if (keys.length !== 1) throw new Error('快捷键只能有一个主键');
+  mods.sort((a, b) => modifierOrder.indexOf(a) - modifierOrder.indexOf(b));
   return [...mods, keys[0]].join('+');
 }
 

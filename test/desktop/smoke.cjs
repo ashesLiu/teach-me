@@ -1,3 +1,4 @@
+const launchSecret = process.env.TMA_LAUNCH_SECRET;
 // Runs inside Electron against the real host, renderer and spawned CLI.
 // Screen attachments use an injected synthetic frame, never the real desktop.
 const { app, BrowserWindow } = require('electron');
@@ -62,7 +63,7 @@ async function run() {
   const driver = await call('start', {
     displayId: require('electron').screen.getPrimaryDisplay().id,
     topic: '自动集成测试',
-    launchSecret: process.env.TMA_LAUNCH_SECRET,
+    launchSecret,
   });
   token = driver.token;
   checks.push('CLI API start handshake');
@@ -309,7 +310,7 @@ async function run() {
     );
     assert.equal(new Set(preparedTurns.map((s) => s.input.turnId)).size, 1);
     assert.equal(captures, 1);
-    assert.equal(writesVisible, 2);
+    assert.equal(writesVisible, 1, 'small images can share their original file');
     assert.equal(hideEvents, 0);
     assert.ok(chrome.every((w) => !w.isContentProtected()));
     await pause(100);

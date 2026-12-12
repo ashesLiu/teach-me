@@ -4,7 +4,7 @@ import { defaults, settingsSchema } from '../src/shared/protocol.ts';
 import { defaultAppearance, resolveScheme, themes } from '../src/shared/appearance.ts';
 
 test('old settings acquire the default appearance without losing capture or voice preferences', () => {
-  const { appearance, ...old } = defaults;
+  const { appearance: _appearance, ...old } = defaults;
   const migrated = settingsSchema.parse({
     ...old,
     attachScreenshot: false,

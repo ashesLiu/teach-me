@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
+import { parseCommand } from './arguments.mjs';
 import { postJson } from './http.mjs';
 import { installSkill, skillDestination, skillStatus } from './skill.mjs';
 
@@ -14,23 +15,14 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const home =
   process.env.TEACH_ME_AGENT_HOME ||
   path.join(process.env.APPDATA || path.join(os.homedir(), '.config'), 'teach-me-agent-v2');
-const args = process.argv.slice(2);
-let command = args.shift() || 'help';
-const flags = {};
-const words = [];
-let argumentError;
-for (let i = 0; i < args.length; i++) {
-  if (args[i].startsWith('--')) {
-    const key = args[i].slice(2);
-    if (['all', 'json', 'help', 'version', 'wait', 'append'].includes(key)) flags[key] = true;
-    else if (!args[i + 1] || args[i + 1].startsWith('--')) {
-      argumentError = `--${key} 需要一个值`;
-      break;
-    } else flags[key] = args[++i];
-  } else words.push(args[i]);
+let parsed;
+try {
+  parsed = parseCommand(process.argv.slice(2));
+} catch (e) {
+  console.error(`tma: ${e.message}`);
+  process.exit(1);
 }
-if (['--help', '-h'].includes(command) || flags.help) command = 'help';
-if (['--version', '-v'].includes(command) || flags.version) command = 'version';
+const { command, flags, words } = parsed;
 const endpointFile = path.join(home, 'endpoint.json');
 const client = String(
   flags.client || process.env.TEACH_ME_CLIENT || process.env.CODEX_THREAD_ID || 'default',
@@ -69,7 +61,7 @@ async function call(route, data = {}, timeout = 30000) {
 }
 async function alive() {
   try {
-    await call('status');
+    await call('status', {}, 1500);
     return true;
   } catch {
     return false;
@@ -77,12 +69,6 @@ async function alive() {
 }
 const out = (value) =>
   console.log(typeof value === 'string' ? value : JSON.stringify(value, null, 2));
-const waitSeconds = (value) => {
-  const seconds = Number(value ?? 480);
-  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 480)
-    throw new Error('timeout 必须在 1–480 秒之间');
-  return seconds;
-};
 async function printThenAck(result) {
   // Print before ack: a process killed before this output will redeliver.
   await new Promise((resolve, reject) =>
@@ -98,15 +84,54 @@ async function deliverThenWait(delivered, seconds) {
   await printThenAck({ delivered, ...result });
 }
 try {
-  if (argumentError) throw new Error(argumentError);
   if (command === 'version')
     out(JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')).version);
-  else if (command === 'protocol')
+  else if (command === 'doctor') {
+    const exists = (file) =>
+      fs.access(path.join(root, file)).then(
+        () => true,
+        () => false,
+      );
+    const built = (
+      await Promise.all(
+        ['dist/host/main.cjs', 'dist/host/preload.cjs', 'dist/ui/index.html'].map(exists),
+      )
+    ).every(Boolean);
+    const running = await alive();
+    const version = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')).version;
+    const status = running ? await call('status', {}, 1500) : null;
+    const connected =
+      !!status?.session && status.session.phase !== 'ended' && status.session.id === driver?.id;
+    out({
+      version,
+      node: process.versions.node,
+      platform: process.platform,
+      built,
+      running,
+      connected,
+      desktopCapture: process.platform === 'win32',
+      appVersion: status?.version ?? null,
+      next: !built
+        ? 'npm run build'
+        : !running
+          ? 'tma start'
+          : status.version !== version
+            ? 'Restart the App to use this CLI version'
+            : connected
+              ? 'tma wait'
+              : status.session && status.session.phase !== 'ended'
+                ? 'tma attach --session ' + status.session.id
+                : 'tma start',
+    });
+    if (
+      !built ||
+      Number.parseInt(process.versions.node) < 24 ||
+      (running && version !== status.version)
+    )
+      process.exitCode = 1;
+  } else if (command === 'protocol')
     out(await fs.readFile(path.join(root, 'docs/AGENT-PROTOCOL.md'), 'utf8'));
   else if (command === 'skill' || command === 'install-skill') {
-    const unknown = Object.keys(flags).find((key) => !['agent', 'skills-dir'].includes(key));
-    if (unknown) throw new Error(`不支持的 skill 参数：--${unknown}`);
-    if (words.length > (command === 'skill' ? 1 : 0)) throw new Error('skill 命令有多余参数');
     const verb = command === 'install-skill' ? 'install' : words[0] || 'status';
     if (flags.agent && flags.agent !== 'codex')
       throw new Error('当前内置安装目标为 codex；其他兼容宿主请使用 --skills-dir 明确指定目录。');
@@ -132,12 +157,12 @@ Usage: tma <command> [options]
 Aliases: teach-me-agent / node bin/teach-me.mjs
 
 Commands:
-  start [--topic TOPIC] [--display ID]  Start the App and a teaching session
+  doctor                              Check build, platform and connection\n  start [--topic TOPIC] [--display ID]  Start the App and a teaching session
   attach --session ID                 Request access to an existing session
   wait [--timeout SECONDS]             Wait for user messages (default: 480)
   say TEXT [--append] [--wait]         Send a short message; --append extends
                                        the last one
-  show JSON_OR_FILE [--wait]           Show annotations; requires a nonempty say
+  show JSON_OR_FILE|- [--wait]           Show annotations; requires a nonempty say
   capture                             Take a screenshot with user approval
   zoom --shot ID --rect x,y,w,h        Crop the same screenshot frame
   clear [--all]                       Clear Agent annotations; all also clears user drawings
@@ -164,6 +189,7 @@ path with your Agent's image tool.`,
     );
   } else if (command === 'start') {
     let secret = '';
+    if (flags.topic?.length > 500) throw new Error('教学主题最多 500 字');
     if (!(await alive())) {
       await fs.mkdir(home, { recursive: true });
       await fs.access(path.join(root, 'dist/host/main.cjs')).catch(() => {
@@ -178,10 +204,18 @@ path with your Agent's image tool.`,
         stdio: 'ignore',
         env,
       });
-      child.on('error', () => {});
+      let launchError;
+      child.on('error', (e) => {
+        launchError = e;
+      });
+      child.on('exit', (code) => {
+        if (code !== 0)
+          launchError = new Error(`Electron 启动失败（${code}），请用 npm start 查看诊断`);
+      });
       child.unref();
       for (let n = 0; n < 100; n++) {
         await pause(150);
+        if (launchError) throw launchError;
         endpoint = await read(endpointFile);
         if (await alive()) break;
       }
@@ -197,30 +231,42 @@ path with your Agent's image tool.`,
       65000,
     );
     await saveDriver();
-    out(driver);
+    out({ id: driver.id });
   } else if (command === 'attach') {
     driver = await call('attach', { session: flags.session }, 65000);
     await saveDriver();
-    out(driver);
+    out({ id: driver.id });
   } else if (command === 'wait') {
-    const seconds = waitSeconds(flags.timeout);
+    const seconds = Number(flags.timeout ?? 480);
     await printThenAck(await call('wait', { timeoutMs: seconds * 1000 }, seconds * 1000 + 10000));
   } else if (command === 'say') {
-    const seconds = flags.wait ? waitSeconds(flags.timeout) : 0;
+    if (words.join(' ').length > 8000) throw new Error('单次消息最多 8000 字');
+    const seconds = flags.wait ? Number(flags.timeout ?? 480) : 0;
     const payload = { text: words.join(' ') };
     if (flags.append) payload.append = true;
     const delivered = await call('say', payload);
     if (seconds) await deliverThenWait(delivered, seconds);
     else out(delivered);
   } else if (command === 'show') {
-    const seconds = flags.wait ? waitSeconds(flags.timeout) : 0;
+    const seconds = flags.wait ? Number(flags.timeout ?? 480) : 0;
     let text = words.join(' ');
-    if (!text.trim().startsWith('{')) text = await fs.readFile(text, 'utf8');
+    if (text === '-') {
+      const chunks = [];
+      let length = 0;
+      for await (const chunk of process.stdin) {
+        length += chunk.length;
+        if (length > 512 * 1024) throw new Error('场景超过 512KB');
+        chunks.push(chunk);
+      }
+      text = Buffer.concat(chunks).toString('utf8');
+    } else if (!text.trim().startsWith('{')) {
+      if ((await fs.stat(text)).size > 512 * 1024) throw new Error('场景超过 512KB');
+      text = await fs.readFile(text, 'utf8');
+    }
     const delivered = await call('show', JSON.parse(text));
     if (seconds) await deliverThenWait(delivered, seconds);
     else out(delivered);
   } else if (command === 'zoom') {
-    if (typeof flags.rect !== 'string') throw new Error('zoom 需要 --rect x,y,w,h');
     out(await call('zoom', { shot: flags.shot, rect: flags.rect.split(',').map(Number) }));
   } else if (command === 'clear') out(await call('clear', { all: !!flags.all }));
   else if (['status', 'board', 'capture', 'stop'].includes(command))

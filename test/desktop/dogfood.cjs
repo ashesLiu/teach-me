@@ -100,6 +100,6 @@ app
     console.log('Isolated dogfood app ready; CLI client: dogfood.');
   })
   .catch((e) => {
-    console.error(e.message);
+    console.error(e);
     app.exit(1);
   });

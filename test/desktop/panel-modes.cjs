@@ -188,7 +188,11 @@ async function run() {
   assert.equal((await state()).panelMode, 'conversation');
   await mode('mini');
   assert.equal((await state()).panelMode, 'conversation');
-  await perform({ type: 'capture-decision', decision: 'deny' });
+  await perform({
+    type: 'capture-decision',
+    requestId: (await state()).capture.requestId,
+    decision: 'deny',
+  });
   assert.equal(await approval, true);
   checks.push('approval opens large and cannot be compacted before a decision');
   await perform({ type: 'panel-context', hasDraft: false, toolsOpen: false, reducedMotion: true });

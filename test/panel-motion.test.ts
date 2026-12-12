@@ -32,7 +32,7 @@ function fixture() {
     bounds: () => bounds,
     advance: (ms: number) => {
       time += ms;
-      for (const [fn, at] of [...timers])
+      for (const [fn, at] of timers)
         if (at <= time) {
           timers.delete(fn);
           fn();

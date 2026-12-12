@@ -4,6 +4,7 @@ type InputState = Snapshot['input'];
 interface Ports {
   remember(): Promise<string | null>;
   capture(): Promise<Shot | null>;
+  discard?(shot: Shot): void;
   focus(): Promise<void>;
   restore(handle: string | null): Promise<void>;
   deliver(text: string, shots: Shot[], clientId: string, attachBoard: boolean): Promise<void>;
@@ -20,7 +21,10 @@ export class InputController {
   constructor(ports: Ports) {
     this.ports = ports;
   }
-  async prepare(focus = true): Promise<string> {
+  get hasScreenshot() {
+    return this.shot !== null;
+  }
+  async prepare(focus = true, textOnly = false): Promise<string> {
     if (this.state.phase === 'editing') {
       const id = this.state.turnId!;
       if (focus) await this.ports.focus();
@@ -32,7 +36,7 @@ export class InputController {
     }
     if (this.state.phase === 'submitting') throw new Error('输入仍在处理中');
     this.focusRequested = focus;
-    const preparation = this.begin();
+    const preparation = this.begin(textOnly);
     this.preparation = preparation;
     try {
       return await preparation;
@@ -40,7 +44,7 @@ export class InputController {
       if (this.preparation === preparation) this.preparation = null;
     }
   }
-  private async begin(): Promise<string> {
+  private async begin(textOnly: boolean): Promise<string> {
     const gen = ++this.generation;
     const id = randomUUID();
     this.state = { phase: 'preparing', turnId: id, error: null };
@@ -50,8 +54,11 @@ export class InputController {
       const original = await this.ports.remember();
       if (gen !== this.generation) throw new Error('输入已取消');
       this.original = original;
-      const shot = await this.ports.capture();
-      if (gen !== this.generation) throw new Error('输入已取消');
+      const shot = textOnly ? null : await this.ports.capture();
+      if (gen !== this.generation) {
+        if (shot) this.ports.discard?.(shot);
+        throw new Error('输入已取消');
+      }
       this.shot = shot;
       if (this.focusRequested) await this.ports.focus();
       if (gen !== this.generation) throw new Error('输入已取消');
@@ -60,13 +67,14 @@ export class InputController {
       return id;
     } catch (e) {
       if (gen === this.generation) {
+        this.discardShot();
         this.state = { phase: 'failed', turnId: id, error: String((e as Error).message) };
         this.ports.changed();
       }
       throw e;
     }
   }
-  async submit(id: string, text: string, attachBoard: boolean) {
+  async submit(id: string, text: string, attachBoard: boolean, attachScreenshot = true) {
     if (this.state.phase !== 'editing' || id !== this.state.turnId)
       throw new Error('输入已失效，请重新开始');
     const gen = this.generation;
@@ -74,7 +82,12 @@ export class InputController {
     this.state = { phase: 'submitting', turnId: id, error: null };
     this.ports.changed();
     try {
-      await this.ports.deliver(text, this.shot ? [this.shot] : [], id, attachBoard);
+      await this.ports.deliver(
+        text,
+        this.shot && attachScreenshot ? [this.shot] : [],
+        id,
+        attachBoard,
+      );
     } catch (e) {
       if (gen === this.generation) {
         this.state = { phase: 'editing', turnId: id, error: (e as Error).message };
@@ -83,6 +96,7 @@ export class InputController {
       throw e;
     }
     if (gen !== this.generation) return;
+    if (!attachScreenshot) this.discardShot();
     this.reset();
     try {
       await this.ports.restore(original);
@@ -100,8 +114,13 @@ export class InputController {
   async cancel() {
     const original = this.original;
     ++this.generation;
+    this.discardShot();
     this.reset();
     await this.ports.restore(original);
+  }
+  private discardShot() {
+    if (this.shot) this.ports.discard?.(this.shot);
+    this.shot = null;
   }
   private reset() {
     this.original = null;

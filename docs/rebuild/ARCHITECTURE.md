@@ -82,3 +82,9 @@ Renderer入口按mode分为教学面板、overlay和独立设置窗口。设置�
 宿主按窗口角色记录renderer-exit。运行期panel renderer退出后，原BrowserWindow重载本地panel；恢复前取消输入/语音代次、待审批和拖动/动效，保留Session、待ack队列与健康overlay。广播跳过已崩溃webContents，恢复不恢复外部焦点、不自动聚焦。新文档的固定snapshot桥调用确认初始化，不新增任意IPC。10秒期限覆盖清理、原生样式调用、load及握手；60秒内第二次异常或失败则有界退出1。旧语音提交失败及旧IPC/快捷键错误以代次隔离，不能覆盖新输入。边界和未发送内容损失提示见ADR-027/T32。
 
 WindowsAdapter的helper生命周期遵循ADR-028：pending/缓冲/closed归属于单个子进程，退出/dispose/超时结算自己的请求；旧事件不能清理替换进程。前台/按键查询失败仍按null/false兜底，窗口策略/样式查询抛固定错误码；宿主以runtimeEvent接收安全诊断。超时不重放原生操作，下一请求按需重建。
+
+## V2 宿主与投递
+
+主进程入口负责平台接线和窗口生命周期。server.ts 只收本机 POST，负责请求上限、断连与响应。lesson.ts 持有唯一 Session，协调连接/选屏/审批、消息和指引。core/decision 和 capture-permission 将计时器绑定单次请求，断开即撤销。会话历史与待确认队列分离，每次 wait 最多 64 条，ack 只能确认已交付的用户消息。客户端只把连接结果中的 ID 打印给调用者。构建版本来自 package.json。
+
+core/frames 管理草稿与已分享画面索引。host/frames 串行采集、保护窗口、写入及缩放，只有投递成功的输入截图或已批准的主动取图才进入可用索引。切屏和教学结束使代次失效。guidance 负责场景和 HTML 生命周期。bridge 核对窗口和主帧，projection 隔离面板记录与其他窗口，画板只在相关状态改变时刷新。Linux 不调用 WindowsAdapter，不能保证排除自己的窗口时拒绝桌面取图。

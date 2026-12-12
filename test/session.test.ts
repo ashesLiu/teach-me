@@ -113,3 +113,34 @@ test('active long poll does not expire and end never changes to offline', async 
   s.refreshConnection();
   assert.equal(s.phase, 'ended');
 });
+
+test('delivery stays bounded and preserves the unacknowledged suffix of a batch', async () => {
+  const s = new Session('batch');
+  const user = s.push('first', [], 'first');
+  const agent = s.say('answer');
+  for (let i = 0; i < 70; i++) s.push(String(i), [], String(i));
+  const first = await s.wait(1);
+  assert.equal(first.length, 64);
+  assert.throws(() => s.ack(-1));
+  assert.throws(() => s.ack(agent.id));
+  assert.throws(() => s.ack(s.messages.at(-1)!.id));
+  s.ack(user.id);
+  assert.equal((await s.wait(1))[0].id, first[1].id);
+  s.ack(first.at(-1)!.id);
+  assert.equal(s.pendingCount, 7);
+  const remaining = await s.wait(1);
+  s.ack(remaining.at(-1)!.id);
+  assert.equal(s.pendingCount, 0);
+  assert.equal(s.acknowledgedThrough, remaining.at(-1)!.id);
+});
+
+test('agent replies do not erase the live waiter or falsely report an idle agent', async () => {
+  const s = new Session('');
+  const wait = s.wait(1000);
+  s.say('A');
+  s.append(' B');
+  assert.equal(s.phase, 'waiting');
+  s.push('ok', [], 'u');
+  assert.equal((await wait).length, 1);
+  assert.equal(s.phase, 'thinking');
+});

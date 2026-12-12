@@ -36,7 +36,8 @@ async function launch(resume) {
     child.on('error', reject);
     child.on('exit', (code) => {
       clearTimeout(timer);
-      code === 0 ? resolve() : reject(new Error(`mini panel exit ${code}`));
+      if (code === 0) resolve();
+      else reject(new Error(`mini panel exit ${code}`));
     });
   });
 }

@@ -196,3 +196,38 @@ test('canceled preparation cannot clear the next in-flight preparation', async (
   assert.equal(await second, await joined);
   assert.equal(calls, 2);
 });
+
+test('explicit text-only preparation bypasses a broken screenshot for just this turn', async () => {
+  const { events, input, messages } = setup(async () => {
+    throw new Error('screen failed');
+  });
+  await assert.rejects(input.prepare(), /screen failed/);
+  const id = await input.prepare(true, true);
+  assert.deepEqual(events, ['remember', 'capture', 'remember', 'focus']);
+  assert.equal(input.hasScreenshot, false);
+  await input.submit(id, 'text', false);
+  assert.deepEqual(messages[0].shots, []);
+  await assert.rejects(input.prepare(), /screen failed/);
+});
+test('opt-out, cancellation and late capture all discard their own attachment', async () => {
+  const late = deferred<Shot | null>();
+  const { ports, messages } = setup();
+  const discarded: Shot[] = [];
+  const input = new InputController({ ...ports, discard: (s) => discarded.push(s) });
+  const first = await input.prepare();
+  await input.submit(first, 'no attachment', false, false);
+  assert.deepEqual(messages[0].shots, []);
+  await input.prepare();
+  await input.cancel();
+  const delayed = new InputController({
+    ...ports,
+    capture: () => late.promise,
+    discard: (s) => discarded.push(s),
+  });
+  const old = delayed.prepare();
+  await Promise.resolve();
+  await delayed.cancel();
+  late.resolve(shot);
+  await assert.rejects(old, /已取消/);
+  assert.deepEqual(discarded, [shot, shot, shot]);
+});
