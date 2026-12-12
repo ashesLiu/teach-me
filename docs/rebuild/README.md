@@ -4,7 +4,7 @@
 
 同类工具研究见[RELATED-PROJECTS.md](RELATED-PROJECTS.md)（2026-10-21主仓调研）。文中建议为候选，未改变产品决议与tasks.json排序；实际采用前按具体问题核对版本与证据。
 
-V2 在 `refactor/v2` 从 `27314d6` 开发。历史主线切换见 [T13](evidence/T13.md)，产品变更依据见 ADR-033，本轮交付见 [T55](evidence/T55.md)。功能验收按 tasks.json 中的证据分层核对。
+V2 在 `refactor/v2` 从 `27314d6` 开发。历史主线切换见 [T13](evidence/T13.md)，产品变更依据见 ADR-033，源码交付见 [T55](evidence/T55.md)，Windows 离线试用包见 [T56](evidence/T56.md)。功能验收按 tasks.json 中的证据分层核对。
 
 ## 工作流
 

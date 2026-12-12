@@ -6,6 +6,18 @@ Learn a tool while you use it. Your existing Agent explains one step, points to 
 
 **Desktop** pairs a floating conversation with a transparent guide layer and your own drawing board. **Studio** lets you build and export guides locally, even without an Agent. The interface is in Chinese. CLI help is in English.
 
+## Windows x64 offline trial
+
+Run `TeachMeAgent-2.0.0-windows-x64-setup.exe` and leave the launch option checked. Choose **指引工作台** in the welcome panel to practice locally, or **复制连接说明** to send connection instructions to your Agent. On later launches, use the input icon on the floating bar to open the panel.
+
+This trial is unsigned. Windows may show an unknown publisher warning. It installs for your account without administrator privileges or a separate Node.js installation. It leaves PATH and Agent skills unchanged. Use the bundled CLI from PowerShell.
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\TeachMeAgent\tma.cmd" doctor
+```
+
+Quit the App before removing it through Windows Installed apps. Your profile and separately installed skills remain. The binary is a build artifact and is excluded from Git. To build it, run `npm ci` and install NSIS 3 with the `amd64-unicode` target and `makensis` on PATH. Run `npm run package:win` to generate the installer and SHA-256 file in `release/`. See [installer checks](docs/rebuild/evidence/T56.md).
+
 ## Let your Agent install it
 
 Open this checkout in your Agent and send one request.
@@ -97,7 +109,7 @@ Settings include shortcut recording, light/dark/system appearance, auto-collapse
 - `wait` returns up to 64 messages and acknowledges after writing stdout. After interruption, resume with `wait`. Replaying a combined command can resend its outgoing message.
 - A positioning scene uses an inspected, shared frame from this display and lesson. Unsent drafts stay private. After a display change, capture a new frame. A shortcut-only scene can omit the frame.
 - Missing command? Check `npm prefix -g` and PATH. For a version mismatch, end the old App, rebuild and restart. For launch failures, run `npm start` and inspect `runtime.log` in the profile. Remote viewers may need the screen-sharing visibility option.
-- This release runs from source. Windows hardware, DPI, multiple displays, and real microphone behavior require separate native checks. See [verification notes](docs/rebuild/evidence/T55.md).
+- Windows hardware, DPI, multiple displays, and real microphone behavior require separate native checks. See [source checks](docs/rebuild/evidence/T55.md) and [installer checks](docs/rebuild/evidence/T56.md).
 
 ## Architecture and development
 

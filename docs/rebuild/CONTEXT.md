@@ -177,6 +177,7 @@
 | T53 V2 教学宿主、消息交付、截图与 CLI | done | T01 | [T53.md](evidence/T53.md) |
 | T54 V2 桌面面板与本地指引工作台 | done | T01 | [T54.md](evidence/T54.md) |
 | T55 V2 交付门禁、文档和验收 | done | T53、T54 | [T55.md](evidence/T55.md) |
+| T56 V2 Windows x64 离线试用安装包 | done | T55 | [T56.md](evidence/T56.md) |
 
 ## 尚未完成任务的接续说明
 
@@ -209,4 +210,4 @@
 更新规格/ADR、tasks.json、证据和当前接续 → `npm run context` → 审阅差异 → `npm run check` → 一起提交。
 具体命令和验证边界见 MEMORY.md、README.md 与各任务 verify；不将运行数据写入项目记忆。
 
-<!-- source-sha256: e22b3a5a85b471c591cab63ebc080d54adcf07ee947310f31600f936843af541 -->
+<!-- source-sha256: 63227325c0e623b1285258ef648dc421c036db39aaa26dc65fe46621750ead8c -->

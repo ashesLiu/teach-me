@@ -6,6 +6,18 @@
 
 **桌面伴学**把悬浮对话、穿透式指引和个人画板放在一起。**指引工作台**可以独立打开，直接在本地制作和导出教学标注。界面为中文，CLI 帮助为英文。
 
+## Windows x64 离线试用
+
+双击 `TeachMeAgent-2.0.0-windows-x64-setup.exe`，保持勾选运行应用，点「完成」。在展开的面板里点「指引工作台」即可本地练习，也可以点「复制连接说明」发给自己的 Agent。以后从桌面或开始菜单打开时，点小胶囊的输入图标展开。
+
+安装包未签名，Windows 可能提示未知发布者。安装到当前账户，无需管理员权限或另装 Node.js。安装器不会修改 PATH 或自动写入 Agent 的技能目录。PowerShell 可以直接使用随包命令。
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\TeachMeAgent\tma.cmd" doctor
+```
+
+退出应用后，可在 Windows「已安装的应用」中卸载。个人配置和单独安装的技能会保留。安装包只作为构建产物交付，Git 不收录二进制。构建者运行 `npm ci`，准备支持 `amd64-unicode` 的 NSIS 3 和 `makensis`，再运行 `npm run package:win`。安装程序和 SHA-256 校验文件生成在 `release/`。验证范围见 [T56](docs/rebuild/evidence/T56.md)。
+
 ## 让 Agent 帮你安装
 
 让 Agent 打开仓库，发给它这一句即可。
@@ -97,7 +109,7 @@ tma show --client lesson docs/examples/save.json --wait --timeout 60
 - 每次 `wait` 最多接收 64 条，输出成功后确认。意外中断后用 `wait` 续收，重复整个组合命令可能再次发送教学内容。
 - 定位指引要使用本次教学、当前屏幕实际查看过的已分享截图。用户未提交的草稿图不可用。切换屏幕后需要重新取图。只有快捷键的场景可以省略截图。
 - 找不到命令时检查 `npm prefix -g` 和 PATH。版本不一致时结束旧应用，重新构建并启动。启动异常时看 `npm start` 输出和配置目录的 `runtime.log`。远程桌面看不到应用时，检查共享可见性设置。
-- 当前交付为源码版本。Windows 物理设备、不同 DPI、多屏和真实麦克风须单独验证，详见[本轮证据](docs/rebuild/evidence/T55.md)。
+- Windows 物理设备、不同 DPI、多屏和真实麦克风须单独验证，详见[源码验证](docs/rebuild/evidence/T55.md)和[安装包验证](docs/rebuild/evidence/T56.md)。
 
 ## 架构与开发
 

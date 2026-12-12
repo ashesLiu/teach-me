@@ -98,3 +98,11 @@ core/frames 管理草稿与已分享画面索引。host/frames 串行采集、�
 Panel 负责窗口几何、状态、恢复和朗读，Conversation 负责审批、历史和阅读位置，Composer 跨三档保留同一个 textarea。发送回执只清对应草稿版本，待接收与已接收来自会话 ack 水位。Agent 原位追加更新末条消息，回看时按消息 ID 合并未读提示。复制由宿主校验课次及消息编号，笔记只序列化标题和双方正文。
 
 宿主、CLI 和启动器共用 profileDirectory。设置先校验，再尝试注册变更的热键，写入临时文件并更名成功后替换内存值，失败时回滚注册并保留设置窗口。旧配置和新写入均不跨重启保留“本次教学”权限。麦克风采集绑定当次语音 ID，松开、断开、失败和过晚完成均停止媒体轨道。
+
+## Windows 试用包
+
+`npm run package:win` 先构建 UI 和宿主。`scripts/windows/package.mjs` 按实际安装的 Electron 版本和随包摘要校验 Windows x64 压缩包，将白名单内的运行文件写入 `dist/windows/payload/resources/app`，不复制开发依赖、源码映射或用户配置。图标和安装器侧栏使用应用的 SVG 标识。CLI 由 esbuild 独立打包，`tma.cmd` 与 `teach-me-agent.cmd` 在当前命令进程内使用 Electron 自带的 Node.js，启动桌面前清除该运行模式，直接调用同目录的应用。
+
+`installer.nsi` 在当前用户目录安装，创建快捷方式和 HKCU 卸载项。向导启动传 `--welcome`，桌面快捷方式沿用小胶囊。升级和卸载时检测应用占用，卸载只删除安装清单和空目录。安装目录与 `%APPDATA%\teach-me-agent-v2` 分开。`release/` 内的安装包与摘要均不进 Git。`npm run test:win` 需要 Linux、Wine x64 和 Xvfb，创建临时 Wine 配置检测安装、覆盖安装和卸载。
+
+`node scripts/windows/test-payload.mjs` 在图形环境检查打包态首次打开、工作台与内置 CLI 冷启动。Windows 直接运行打包目录内的 EXE。Linux 需要先运行 `npm run desktop:install`，测试将同一份 `resources/app` 放进临时的 Linux Electron 目录，独立于 Windows 安装器测试。

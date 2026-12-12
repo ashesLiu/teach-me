@@ -1,6 +1,18 @@
 # Installation guide for Agents
 
-Use this guide when the user asks you to install Teach me, Agent from this checkout. Install the desktop App, global CLI, and teaching skill for the Agent host you are currently running in. The runtime teaching instructions are in [skills/teach-me/SKILL.md](skills/teach-me/SKILL.md).
+Use this guide to set up Teach me, Agent for the current Agent host. The runtime teaching instructions are in [skills/teach-me/SKILL.md](skills/teach-me/SKILL.md).
+
+## Windows x64 trial already installed
+
+When the user has installed the offline App, use the bundled CLI. Skip the source build and global registration steps. Verify the installed version and use the same command for the skill operations below.
+
+```powershell
+$tma = "$env:LOCALAPPDATA\Programs\TeachMeAgent\tma.cmd"
+& $tma --version
+& $tma doctor
+```
+
+Resolve the real skills parent directory for this Agent. Substitute `& $tma` for `tma` in PowerShell, including `& $tma skill install --skills-dir "<skills-parent>"`. The installer leaves PATH unchanged. Report the bundled CLI path and which checks passed. If the user wants a source installation, follow the full process below.
 
 ## Identify the environment and destination
 
@@ -49,4 +61,4 @@ Follow the host's supported skill-reload procedure, or tell the user to start a 
 
 Installing the skill does not register hooks or enable wakeups. During teaching, the Agent chooses a suitable receive mechanism from its current environment and may connect a session-scoped hook or event route using supported facilities. It must verify delivery and idle handling in the current conversation before relying on that route; otherwise it uses the included `tma wait` transport. No host-specific setup recipe is required by the teaching skill.
 
-Report the App build result, whether the global `tma` command resolves, the skill destination and status, and any required reload. Installation does not start teaching: wait for the user to request a connection before running `tma start`. A standalone App installer remains unshipped; this is installation from source.
+Report the App build result, whether the global `tma` command resolves, the skill destination and status, and any required reload. Installation does not start teaching: wait for the user to request a connection before running `tma start`.

@@ -41,8 +41,10 @@
     "lint": "oxlint --deny-warnings src bin scripts test vite.config.ts",
     "start": "node scripts/launch.mjs",
     "desktop:install": "install-electron",
+    "package:win": "npm run build && node scripts/windows/package.mjs",
     "test:desktop": "node scripts/test-desktop.mjs",
-    "test:studio": "node scripts/test-studio.mjs"
+    "test:studio": "node scripts/test-studio.mjs",
+    "test:win": "xvfb-run -a bash scripts/windows/test-installer.sh"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
@@ -52,6 +54,9 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electron-internal/extract-zip": "1.0.5",
+    "@electron/get": "5.1.0",
+    "@resvg/resvg-js": "2.6.2",
     "@types/node": "^26.6.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
@@ -61,6 +66,7 @@
     "oxlint": "1.97.0",
     "playwright-core": "1.66.0",
     "prettier": "^3.9.10",
+    "resedit": "3.1.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.4"
   }

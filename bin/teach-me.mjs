@@ -11,6 +11,12 @@ import { installSkill, skillDestination, skillStatus } from './skill.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const home = profileDirectory();
+// The Windows distribution runs the bundled CLI with Electron's Node runtime.
+const installed = import.meta.tmaInstalled === true;
+const repair = installed ? 'Reinstall Teach me, Agent' : 'npm run build';
+const launchAdvice = installed
+  ? '请从开始菜单打开应用并检查配置目录的 runtime.log'
+  : '请用 npm start 查看诊断';
 let parsed;
 try {
   parsed = parseCommand(process.argv.slice(2));
@@ -107,7 +113,7 @@ try {
       desktopCapture: status?.desktopCapture ?? process.platform === 'win32',
       appVersion: status?.version ?? null,
       next: !built
-        ? 'npm run build'
+        ? repair
         : !running
           ? 'tma start'
           : status.version !== version
@@ -149,7 +155,7 @@ try {
       `Teach me, Agent - guide without taking control.
 
 Usage: tma <command> [options]
-Aliases: teach-me-agent / node bin/teach-me.mjs
+Aliases: ${installed ? 'tma.cmd / teach-me-agent.cmd' : 'teach-me-agent / node bin/teach-me.mjs'}
 
 Commands:
   doctor                              Check build, platform and connection
@@ -189,16 +195,17 @@ Use pixels from the inspected shot. Check desktopCapture with doctor first.`,
     if (!(await alive())) {
       await fs.mkdir(home, { recursive: true });
       await fs.access(path.join(root, 'dist/host/main.cjs')).catch(() => {
-        throw new Error('请先运行 npm run build');
+        throw new Error(repair);
       });
       secret = randomUUID();
       const env = { ...process.env, TEACH_ME_AGENT_HOME: home, TMA_LAUNCH_SECRET: secret };
       delete env.ELECTRON_RUN_AS_NODE;
-      // Electron may install its runtime on first use. Keep its progress off the JSON stream.
-      const child = spawn(process.execPath, [path.join(root, 'scripts/launch.mjs')], {
-        cwd: root,
+      // A packaged executable loads resources/app itself. The source launcher resolves Electron.
+      const args = installed ? [] : [path.join(root, 'scripts/launch.mjs')];
+      const child = spawn(process.execPath, args, {
+        cwd: installed ? path.dirname(process.execPath) : root,
         detached: true,
-        windowsHide: true,
+        windowsHide: !installed,
         stdio: 'ignore',
         env,
       });
@@ -207,8 +214,7 @@ Use pixels from the inspected shot. Check desktopCapture with doctor first.`,
         launchError = e;
       });
       child.on('exit', (code) => {
-        if (code !== 0)
-          launchError = new Error(`Electron 启动失败（${code}），请用 npm start 查看诊断`);
+        if (code !== 0) launchError = new Error(`Electron 启动失败（${code}），${launchAdvice}`);
       });
       child.unref();
       for (let n = 0; n < 600; n++) {
@@ -217,7 +223,7 @@ Use pixels from the inspected shot. Check desktopCapture with doctor first.`,
         endpoint = await read(endpointFile);
         if (await alive()) break;
       }
-      if (!(await alive())) throw new Error('Electron 未能启动，请运行 npm run app 查看错误。');
+      if (!(await alive())) throw new Error(`Electron 未能启动，${launchAdvice}`);
     }
     driver = await call(
       'start',

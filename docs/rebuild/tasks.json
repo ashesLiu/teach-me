@@ -1376,6 +1376,30 @@
         "docs/rebuild/evidence/T55.md"
       ],
       "notes": "从锁文件干净安装，Node 24、Chromium、Electron、源码链接和双语指引在 Linux 复核。Windows 原生与硬件验收未代签，独立安装包仍为 T08。"
+    },
+    {
+      "id": "T56",
+      "title": "V2 Windows x64 离线试用安装包",
+      "milestone": "M5",
+      "status": "done",
+      "dependsOn": [
+        "T55"
+      ],
+      "requirements": [
+        "R40"
+      ],
+      "acceptance": [
+        "A48"
+      ],
+      "verify": [
+        "构建独立安装程序及 SHA-256，核对 Windows 运行时、主进程、UI、命令与协议。",
+        "npm run package:win，npm run test:win，图形环境运行 node scripts/windows/test-payload.mjs。Windows 真机按 T08 核验。",
+        "npm run context、审阅差异、npm run check。"
+      ],
+      "evidence": [
+        "docs/rebuild/evidence/T56.md"
+      ],
+      "notes": "已生成 Windows x64 离线试用包和 SHA-256。Wine 通过安装、CLI、技能、覆盖安装与卸载。桌面在 Linux 载入同一份应用文件通过，Windows 真机与正式验收保留 T07/T08。"
     }
   ],
   "nextUp": [

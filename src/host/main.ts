@@ -35,6 +35,7 @@ import {
 import { PanelMotion } from './panel-motion.ts';
 
 app.setName('Teach me, Agent');
+if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId('io.teachme.agent');
 app.commandLine.appendSwitch('enable-features', 'AllowWindowCaptureExclusionInRemoteSessions');
 app.setPath('userData', profileDirectory());
 if (!app.requestSingleInstanceLock()) {
@@ -60,7 +61,10 @@ let settings: Settings = { ...defaults };
 let displayId: number | null = null;
 let hover = false,
   editing = false;
-let panelState: PanelState = { mode: 'mini', unread: false };
+let panelState: PanelState = {
+  mode: app.isPackaged && process.argv.includes('--welcome') ? 'conversation' : 'mini',
+  unread: false,
+};
 const panelHeights = { mini: 48, compose: 76, conversation: 420 };
 let panelAnimating = false;
 let panelMotion: PanelMotion | null = null;
@@ -602,11 +606,16 @@ async function action(a: Action) {
       } else clipboard.writeText(lessonNotes(session.topic, session.messages));
       break;
     }
-    case 'copy-connect':
+    case 'copy-connect': {
+      const command =
+        app.isPackaged && process.platform === 'win32'
+          ? `在 PowerShell 中运行 & '${path.join(path.dirname(process.execPath), 'tma.cmd').replaceAll("'", "''")}' start，后续命令使用相同路径。`
+          : `请运行：tma start\n未注册全局命令时可运行：node "${path.join(app.getAppPath(), 'bin', 'teach-me.mjs')}" start`;
       clipboard.writeText(
-        `请使用 teach-me 技能 连接本机 Teach me, Agent，开始一次教学。\n请运行：tma start\n未注册全局命令时可运行：node "${path.join(app.getAppPath(), 'bin', 'teach-me.mjs')}" start\n连接后用 wait 等待我的提问，用 say 回复。`,
+        `请使用 teach-me 技能连接本机 Teach me, Agent，开始一次教学。\n${command}\n连接后用 wait 等待我的提问，用 say 回复。`,
       );
       break;
+    }
     case 'submit':
       error = null;
       await input.submit(
@@ -914,7 +923,8 @@ function shutdown(reason: string, exitCode = 0): Promise<void> {
 }
 
 async function loadWindow(w: BrowserWindow, mode: string) {
-  if (process.env.TMA_DEV_URL) await w.loadURL(`${process.env.TMA_DEV_URL}?mode=${mode}`);
+  if (!app.isPackaged && process.env.TMA_DEV_URL)
+    await w.loadURL(`${process.env.TMA_DEV_URL}?mode=${mode}`);
   else await w.loadFile(path.join(__dirname, '../ui/index.html'), { query: { mode } });
 }
 async function openStudio() {

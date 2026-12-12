@@ -19,7 +19,7 @@
 | 产品与协议Agent无关；通用安装前置，具体宿主只作为可选预设 | 用户2026-10-19纠正README；[ADR-021](docs/rebuild/DECISIONS.md)、[skill安装步骤](README.md#2-install-the-skill)；文件安装与宿主发现分别验收 |
 | 推荐把一句安装请求交给Agent，由它读取INSTALL.md完成安装与检查 | 用户2026-10-19纠正三行命令误导；[ADR-022](docs/rebuild/DECISIONS.md)、[Agent安装指南](INSTALL.md)；手动主命令仅install，path/status可选 |
 | CLI帮助与默认README使用英文，另保留中文README并互链 | 用户2026-10-19要求；[ADR-020](docs/rebuild/DECISIONS.md)、[English](README.md)、[简体中文](README.zh-CN.md) |
-| 产品由桌面App、全局tma命令和可安装Agent skill组成 | 用户2026-10-19明确要求；[ADR-019](docs/rebuild/DECISIONS.md)、[安装入口](README.md#install-for-your-agent)、[技能源码](skills/teach-me/SKILL.md)；当前是源码安装，独立安装包仍待交付 |
+| 产品由桌面App、全局tma命令和可安装Agent skill组成 | 用户2026-10-19明确要求；[ADR-019](docs/rebuild/DECISIONS.md)、[安装入口](README.md#install-for-your-agent)、[技能源码](skills/teach-me/SKILL.md)；源码版注册全局命令，[Windows 试用包](docs/rebuild/evidence/T56.md)使用独立命令，不修改 PATH |
 | 用户认可原设计方向，要求从空工程重建 | [ADR-001](docs/rebuild/DECISIONS.md#adr-001--接受--2026-10-17--独立重建)，旧快照只供追溯 |
 | React + TypeScript + Vite，现有 CSS token；保持唯一输入面 | [ADR-001 / ADR-012–014](docs/rebuild/DECISIONS.md)、[架构边界](docs/rebuild/ARCHITECTURE.md) |
 | 冷灰与粉色；小／中／大按情境切换，保护草稿、录音与审批 | [R22](docs/rebuild/PRODUCT.md)、[切换矩阵](docs/rebuild/PANEL-MODES.md) |

@@ -9,6 +9,8 @@ Teach through the user's local App. The user operates the target software; expla
 
 ## Connect
 
+For the Windows installer, use `& "$env:LOCALAPPDATA\Programs\TeachMeAgent\tma.cmd"` in PowerShell in place of `tma` throughout this guide. The installer leaves PATH unchanged. Prefer the CLI from the same installation as the App.
+
 Run `tma doctor` and `tma help` to confirm the build and available commands. If the App and CLI versions differ, report it before teaching. If missing, report that the App/CLI needs setup; do not guess a checkout path, download a similarly named package, or claim a connection.
 
 Use a stable unique client for this teaching conversation: `tma start --client <id> --topic "学习目标"`. Reuse that `--client` on every command (or set `TEACH_ME_CLIENT`). Distinct agents need distinct clients.
