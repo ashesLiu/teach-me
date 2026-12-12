@@ -96,6 +96,7 @@ export type PanelMode = z.infer<typeof panelModeSchema>;
 export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('prepare'), textOnly: z.boolean().optional() }),
   z.object({ type: z.literal('copy-connect') }),
+  z.object({ type: z.literal('open-studio') }),
   z.object({
     type: z.literal('submit'),
     turnId: z.string(),

@@ -88,3 +88,7 @@ WindowsAdapter的helper生命周期遵循ADR-028：pending/缓冲/closed归属�
 主进程入口负责平台接线和窗口生命周期。server.ts 只收本机 POST，负责请求上限、断连与响应。lesson.ts 持有唯一 Session，协调连接/选屏/审批、消息和指引。core/decision 和 capture-permission 将计时器绑定单次请求，断开即撤销。会话历史与待确认队列分离，每次 wait 最多 64 条，ack 只能确认已交付的用户消息。客户端只把连接结果中的 ID 打印给调用者。构建版本来自 package.json。
 
 core/frames 管理草稿与已分享画面索引。host/frames 串行采集、保护窗口、写入及缩放，只有投递成功的输入截图或已批准的主动取图才进入可用索引。切屏和教学结束使代次失效。guidance 负责场景和 HTML 生命周期。bridge 核对窗口和主帧，projection 隔离面板记录与其他窗口，画板只在相关状态改变时刷新。Linux 不调用 WindowsAdapter，不能保证排除自己的窗口时拒绝桌面取图。
+
+## V2 指引工作台
+
+浏览器入口及桌面中无 preload 的工作台窗口按需加载 renderer/studio。编辑模型在原图像素坐标工作，工具只产生 shared 定义的图元。教学端与编辑端都使用 Guides，手绘笔迹在桌面另用独立 Canvas 合成画板。练习图是随工程提供的矢量插画。仅由用户导入和导出，场景 JSON 不嵌入原图，未绑定的定位场景仍要求实际可用的画面。工作台不可读取教学会话。overlay 首次编辑时才加载 Excalidraw，之后保留编辑器实例与历史。

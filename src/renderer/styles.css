@@ -703,21 +703,6 @@ input[type='checkbox'] {
   pointer-events: none;
   z-index: 2;
 }
-.guides {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.guides text {
-  fill: #f6f7fb;
-  stroke: #14161b;
-  stroke-width: 4px;
-  paint-order: stroke;
-  font-size: 17px;
-  font-weight: 600;
-}
 .user-board {
   position: absolute;
   inset: 0;

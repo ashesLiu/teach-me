@@ -55,6 +55,7 @@ function sourceDigest(root) {
     'INSTALL.md',
     'package.json',
     'package-lock.json',
+    'index.html',
     'tsconfig.json',
     'vite.config.ts',
     'src',
@@ -69,7 +70,7 @@ function sourceDigest(root) {
   const hash = createHash('sha256');
   for (const file of files.sort()) {
     const bytes = fs.readFileSync(path.join(root, file));
-    const content = /\.(?:md|json|[cm]?js|tsx?|css|yml|yaml|ps1|svg)$/.test(file)
+    const content = /\.(?:md|json|[cm]?js|tsx?|css|yml|yaml|ps1|svg|html)$/.test(file)
       ? Buffer.from(normalize(bytes.toString('utf8')))
       : bytes;
     hash.update(file + '\0' + content.length + '\0');

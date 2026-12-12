@@ -227,4 +227,4 @@
 更新规格/ADR、tasks.json、证据和当前接续 → `npm run context` → 审阅差异 → `npm run check` → 一起提交。
 具体命令和验证边界见 MEMORY.md、README.md 与各任务 verify；不将运行数据写入项目记忆。
 
-<!-- source-sha256: f6a4c7e4d733334c69e7817a86f07498f1eb00425310f9e18a4cc4b866637242 -->
+<!-- source-sha256: 6808e8b940cc1bd269d6d541a5aef2d11de56a911ed1bf41a76d37992ef5288f -->

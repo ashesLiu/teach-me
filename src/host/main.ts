@@ -56,6 +56,7 @@ const timeline = new Timeline();
 let panel: BrowserWindow;
 let overlay: BrowserWindow;
 let settingsWindow: BrowserWindow;
+let studio: BrowserWindow | null = null;
 let settings: Settings = { ...defaults };
 let displayId: number | null = null;
 let hover = false,
@@ -398,7 +399,7 @@ function registerHotkeys(map: Settings['hotkeys']) {
   }
 }
 function applyCaptureVisibility() {
-  for (const window of [panel, overlay, settingsWindow])
+  for (const window of [panel, overlay, settingsWindow, studio])
     if (window && !window.isDestroyed())
       window.setContentProtection(captureProtected || !settings.showInScreenCapture);
   guidance.html.setCaptureVisible(!captureProtected && settings.showInScreenCapture);
@@ -590,6 +591,9 @@ async function action(a: Action) {
       if (voice.state.phase !== 'idle') throw new Error('请先完成或撤回语音输入');
       lesson.require();
       await input.prepare(true, a.textOnly);
+      break;
+    case 'open-studio':
+      await openStudio();
       break;
     case 'copy-connect':
       clipboard.writeText(
@@ -898,6 +902,39 @@ function shutdown(reason: string, exitCode = 0): Promise<void> {
 async function loadWindow(w: BrowserWindow, mode: string) {
   if (process.env.TMA_DEV_URL) await w.loadURL(`${process.env.TMA_DEV_URL}?mode=${mode}`);
   else await w.loadFile(path.join(__dirname, '../ui/index.html'), { query: { mode } });
+}
+async function openStudio() {
+  if (studio && !studio.isDestroyed()) {
+    if (studio.isMinimized()) studio.restore();
+    studio.show();
+    return;
+  }
+  const { width, height } = panelDisplay().workArea;
+  const window = new BrowserWindow({
+    title: 'Teach me, Agent · 指引工作台',
+    width: Math.min(1280, width),
+    height: Math.min(840, height),
+    minWidth: Math.min(390, width),
+    minHeight: Math.min(400, height),
+    show: false,
+    backgroundColor: '#15161c',
+    webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true },
+  });
+  studio = window;
+  window.setMenu(null);
+  window.setContentProtection(captureProtected || !settings.showInScreenCapture);
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', (e) => e.preventDefault());
+  window.once('closed', () => {
+    if (studio === window) studio = null;
+  });
+  try {
+    await loadWindow(window, 'studio');
+    if (!window.isDestroyed()) window.show();
+  } catch (e) {
+    if (!window.isDestroyed()) window.destroy();
+    throw e;
+  }
 }
 function presentRecovery() {
   if (panel && !panel.isDestroyed() && recovery.isActive) {
